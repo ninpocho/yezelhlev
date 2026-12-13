@@ -1,0 +1,25 @@
+{
+  "name": "yezelhlev-tooling",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Validation, codegen, and docs preview tooling for ninpocho/yezelhlev contracts",
+  "scripts": {
+    "validate": "node scripts/validate.mjs",
+    "codegen:bundle": "node scripts/bundle.mjs",
+    "codegen:ts": "node scripts/codegen-ts.mjs",
+    "codegen:py": "node scripts/codegen-py.mjs",
+    "codegen:rust": "node scripts/codegen-rust.mjs",
+    "codegen:docs": "node scripts/codegen-docs.mjs",
+    "codegen": "npm run codegen:bundle && npm run codegen:ts && npm run codegen:py && npm run codegen:rust && npm run codegen:docs",
+    "check": "npm run validate && npm run codegen"
+  },
+  "devDependencies": {
+    "@redocly/cli": "^1.28.0",
+    "ajv": "^8.17.1",
+    "ajv-formats": "^3.0.1",
+    "openapi-typescript": "^7.6.0",
+    "quicktype": "^23.2.4",
+    "typescript": "^5.8.2"
+  }
+}

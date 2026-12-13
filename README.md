@@ -40,15 +40,31 @@ yezelhlev/
 
 ---
 
-## 3. 多语言消费者与类型生成目标
+## 3. 自动化校验、多语言类型生成与人眼 Review 预览
 
-各实现仓库统一以本仓库版本化契约作为上游真源：
+本仓库内置了零业务逻辑的校验与代码生成工具链（同时配置在 [.github/workflows/ci.yml](.github/workflows/ci.yml) 中自动运行）：
 
-| 目标栈 | 消费仓库 | 推荐代码生成 / 校验工具 |
+| 目标栈 | 消费仓库 | 工具链与产物目录（本地生成，默认 `.gitignore`） |
 | :--- | :--- | :--- |
-| **Rust** | `ordo`, `orgy`（及原语引用 `talisman`） | `typify` / `openapi-generator`（`serde` + 强类型枚举） |
-| **TypeScript** | `giftia`, `amadeus`（Channel 适配器） | `openapi-typescript` + `zod` |
-| **Python** | `dantalian` | `datamodel-code-generator`（Pydantic v2） |
+| **校验** | 全生态 | `Ajv` (JSON Schema 2020-12) + `Redocly CLI` (OpenAPI 3.1 Lint) |
+| **TypeScript** | `giftia`, `amadeus` | `openapi-typescript` + `tsc --noEmit` → `generated/ts/*.d.ts` |
+| **Python** | `dantalian` | `datamodel-code-generator` (Pydantic v2) + 模块导入校验 → `generated/python/*.py` |
+| **Rust** | `ordo`, `orgy` | `quicktype` (`serde`) + `cargo check` → `generated/rust/src/*.rs` |
+| **HTML 预览** | 人工 Review | `Redocly build-docs` → `generated/docs/*.html`（浏览器直接双击打开） |
+
+### 本地一键运行
+
+```powershell
+# 1. 安装 Node 与 Python 工具链（首次）
+npm install
+python -m venv .venv
+.\.venv\Scripts\pip.exe install -r requirements-dev.txt
+
+# 2. 一键校验 + 生成三端强类型与 HTML 接口预览 + 编译验证
+npm run check
+```
+
+> **Review 技巧**：无需肉眼逐行读 JSON Schema——运行 `npm run check` 后，直接查看 `generated/python/*.py`（Pydantic 类）、`generated/rust/src/*.rs` 或用浏览器打开 `generated/docs/*.html` 即可快速审阅全部字段与接口。
 
 ---
 

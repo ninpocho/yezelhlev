@@ -1,0 +1,54 @@
+name: Validate & Codegen Contracts
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+
+jobs:
+  validate-and-codegen:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "npm"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Install Node tooling
+        run: npm ci
+
+      - name: Install Python tooling
+        run: pip install -r requirements-dev.txt
+
+      - name: Validate JSON Schemas and OpenAPI contracts
+        run: npm run validate
+
+      - name: Bundle OpenAPI specs
+        run: npm run codegen:bundle
+
+      - name: Generate and type-check TypeScript definitions
+        run: npm run codegen:ts
+
+      - name: Generate and verify Python Pydantic v2 models
+        run: npm run codegen:py
+
+      - name: Generate and compile Rust serde crate
+        run: npm run codegen:rust
+
+      - name: Build static HTML API documentation preview
+        run: npm run codegen:docs
