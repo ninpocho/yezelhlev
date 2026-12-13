@@ -1,0 +1,61 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ninpocho.dev/schemas/common/artifact-ref.schema.json",
+  "title": "ArtifactRef",
+  "description": "Typed pointer to an external or cross-system artifact without embedding heavy payloads in control-plane messages.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["artifact_id", "kind", "uri", "trust_level", "created_at"],
+  "properties": {
+    "artifact_id": {
+      "$ref": "./primitives.schema.json#/$defs/Uuid"
+    },
+    "kind": {
+      "type": "string",
+      "enum": [
+        "url",
+        "github_pr",
+        "dantalian_doc",
+        "dantalian_chunk",
+        "vps_spool_blob",
+        "email_thread",
+        "report_markdown",
+        "local_file_handle"
+      ],
+      "description": "Semantic category of the referenced artifact."
+    },
+    "uri": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 2048,
+      "description": "Canonical locator (https://..., spool://..., dantalian://doc/..., etc.)."
+    },
+    "title": {
+      "type": "string",
+      "maxLength": 512
+    },
+    "mime_type": {
+      "type": "string",
+      "maxLength": 128
+    },
+    "size_bytes": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "fingerprint": {
+      "$ref": "./primitives.schema.json#/$defs/ContentFingerprint"
+    },
+    "trust_level": {
+      "$ref": "./primitives.schema.json#/$defs/TrustLevel"
+    },
+    "created_at": {
+      "$ref": "./primitives.schema.json#/$defs/UtcTimestamp"
+    },
+    "metadata": {
+      "type": "object",
+      "additionalProperties": {
+        "type": ["string", "number", "boolean", "null"]
+      }
+    }
+  }
+}

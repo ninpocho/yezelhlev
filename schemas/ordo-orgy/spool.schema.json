@@ -1,0 +1,43 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ninpocho.dev/schemas/ordo-orgy/spool.schema.json",
+  "title": "VPS Dedup Cache & Staging Spool",
+  "description": "Control-plane pointers for staging raw artifacts on VPS when local dantalian is offline.",
+  "$defs": {
+    "SpoolRegisterRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "boot_id", "idempotency_key", "artifact", "source_watch_id", "dedup_fingerprint", "captured_at"],
+      "properties": {
+        "node_id": { "$ref": "./runner.schema.json#/$defs/NodeId" },
+        "boot_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "idempotency_key": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "artifact": { "$ref": "../common/artifact-ref.schema.json" },
+        "source_watch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "dedup_fingerprint": { "$ref": "../common/primitives.schema.json#/$defs/ContentFingerprint" },
+        "captured_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    },
+    "SpoolRegisterResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["spool_id", "accepted", "duplicate_of_existing"],
+      "properties": {
+        "spool_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "accepted": { "type": "boolean" },
+        "duplicate_of_existing": { "type": "boolean" }
+      }
+    },
+    "SpoolAckRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "boot_id", "ingested_doc_ref", "acknowledged_at"],
+      "properties": {
+        "node_id": { "$ref": "./runner.schema.json#/$defs/NodeId" },
+        "boot_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "ingested_doc_ref": { "$ref": "../common/artifact-ref.schema.json" },
+        "acknowledged_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    }
+  }
+}

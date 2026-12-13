@@ -1,0 +1,62 @@
+openapi: 3.1.0
+info:
+  title: ninpocho giftia <-> amadeus Narrow Channel Contract
+  version: 0.1.0-draft
+  description: >
+    Minimal authenticated channel exposed by giftia for amadeus owner DM only
+    (Phase 4). amadeus group chats remain completely isolated from the ecosystem.
+
+servers:
+  - url: http://giftia.tailnet:8085
+    description: Private overlay / localhost giftia channel endpoint
+
+security:
+  - ChannelToken: []
+
+paths:
+  /v1/channel/dm/query:
+    post:
+      operationId: dmQuery
+      summary: Run a lightweight read-only knowledge/inbox query from owner DM
+      security:
+        - ChannelToken: ["channel:dm"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/giftia-amadeus/channel.schema.json#/$defs/DmQueryRequest"
+      responses:
+        "200":
+          description: Grounded concise answer for DM delivery
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/giftia-amadeus/channel.schema.json#/$defs/ChannelResponse"
+
+  /v1/channel/dm/command:
+    post:
+      operationId: dmCommand
+      summary: Route an explicit owner DM action (approval or lightweight mandate) to giftia
+      security:
+        - ChannelToken: ["channel:dm"]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "../schemas/giftia-amadeus/channel.schema.json#/$defs/DmCommandRequest"
+      responses:
+        "200":
+          description: Action acknowledgement
+          content:
+            application/json:
+              schema:
+                $ref: "../schemas/giftia-amadeus/channel.schema.json#/$defs/ChannelResponse"
+
+components:
+  securitySchemes:
+    ChannelToken:
+      type: http
+      scheme: bearer
+      description: Narrow DM channel token restricted to owner-verified requests.

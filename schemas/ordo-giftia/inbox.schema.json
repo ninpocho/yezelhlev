@@ -1,0 +1,213 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ninpocho.dev/schemas/ordo-giftia/inbox.schema.json",
+  "title": "Ordo-Giftia Triage Inbox & Approval",
+  "description": "Triage inbox, daily email digest with callback TTL, idempotent human approvals, and verified email reply routing.",
+  "$defs": {
+    "TriageStatus": {
+      "type": "string",
+      "enum": [
+        "pending_review",
+        "approved",
+        "rejected",
+        "archived",
+        "dismissed_noise",
+        "expired"
+      ]
+    },
+    "TriageKind": {
+      "type": "string",
+      "enum": [
+        "radar_hit",
+        "mandate_approval",
+        "operator_promotion",
+        "conflict_supersede",
+        "budget_alert"
+      ]
+    },
+    "ApprovalActionType": {
+      "type": "string",
+      "enum": [
+        "approve_deep_dive",
+        "approve_commit",
+        "promote_operator",
+        "archive",
+        "dismiss_noise",
+        "reject"
+      ]
+    },
+    "TriageItem": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "triage_id",
+        "kind",
+        "status",
+        "title",
+        "summary",
+        "trust_level",
+        "evidence_anchors",
+        "created_at"
+      ],
+      "properties": {
+        "triage_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "mandate_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "watch_id": { "type": "string", "maxLength": 128 },
+        "kind": { "$ref": "#/$defs/TriageKind" },
+        "status": { "$ref": "#/$defs/TriageStatus" },
+        "resolution_action": { "$ref": "#/$defs/ApprovalActionType" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 512 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "score": { "type": "number", "minimum": 0, "maximum": 1 },
+        "trust_level": { "$ref": "../common/primitives.schema.json#/$defs/TrustLevel" },
+        "artifacts": {
+          "type": "array",
+          "items": { "$ref": "../common/artifact-ref.schema.json" }
+        },
+        "evidence_anchors": {
+          "type": "array",
+          "items": { "$ref": "../common/evidence-anchor.schema.json" }
+        },
+        "created_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" },
+        "resolved_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    },
+    "InboxListResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["items", "total_pending"],
+      "properties": {
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TriageItem" }
+        },
+        "total_pending": { "type": "integer", "minimum": 0 },
+        "next_cursor": { "type": "string", "maxLength": 256 }
+      }
+    },
+    "ApprovalActionRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["idempotency_key", "action", "actor", "decided_at"],
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Required client-generated key to guarantee exactly-once state transition on retry."
+        },
+        "action": { "$ref": "#/$defs/ApprovalActionType" },
+        "actor": {
+          "type": "string",
+          "enum": ["web_owner", "email_reply", "amadeus_dm"]
+        },
+        "note": { "type": "string", "maxLength": 2048 },
+        "decided_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    },
+    "ApprovalActionResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["triage_id", "new_status", "resolution_action", "spawned_mandate_ids"],
+      "properties": {
+        "triage_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "new_status": { "$ref": "#/$defs/TriageStatus" },
+        "resolution_action": { "$ref": "#/$defs/ApprovalActionType" },
+        "spawned_mandate_ids": {
+          "type": "array",
+          "items": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" }
+        }
+      }
+    },
+    "EmailCallbackEntry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reply_code", "triage_id", "allowed_actions"],
+      "properties": {
+        "reply_code": {
+          "type": "string",
+          "pattern": "^[A-Z0-9]{4,16}$",
+          "description": "Short deterministic reference code embedded in daily digest email lines (e.g. R01, A7F2)."
+        },
+        "triage_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "allowed_actions": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/ApprovalActionType" }
+        }
+      }
+    },
+    "DigestPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "digest_id",
+        "window_start",
+        "window_end",
+        "items",
+        "email_callbacks",
+        "callbacks_expire_at",
+        "generated_at"
+      ],
+      "properties": {
+        "digest_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "window_start": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" },
+        "window_end": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" },
+        "items": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/TriageItem" }
+        },
+        "email_callbacks": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/EmailCallbackEntry" }
+        },
+        "callbacks_expire_at": {
+          "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp",
+          "description": "Hard expiration timestamp after which reply_codes in this digest are rejected to prevent stale replay."
+        },
+        "generated_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    },
+    "EmailInboundReplyRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "idempotency_key",
+        "digest_id",
+        "sender_address",
+        "dkim_spf_verified",
+        "commands",
+        "received_at"
+      ],
+      "properties": {
+        "idempotency_key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "Derived from the inbound email Message-ID to prevent duplicate replay."
+        },
+        "digest_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "sender_address": { "type": "string", "format": "email", "maxLength": 254 },
+        "dkim_spf_verified": {
+          "type": "boolean",
+          "const": true,
+          "description": "giftia must verify both DKIM/SPF and owner allowlist before routing to ordo."
+        },
+        "commands": {
+          "type": "array",
+          "minItems": 1,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["reply_code", "action"],
+            "properties": {
+              "reply_code": { "type": "string", "pattern": "^[A-Z0-9]{4,16}$" },
+              "action": { "$ref": "#/$defs/ApprovalActionType" },
+              "note": { "type": "string", "maxLength": 1024 }
+            }
+          }
+        },
+        "received_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    }
+  }
+}

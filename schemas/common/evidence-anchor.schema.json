@@ -1,0 +1,45 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ninpocho.dev/schemas/common/evidence-anchor.schema.json",
+  "title": "EvidenceAnchor",
+  "description": "Verifiable source grounding anchor linking claims or summaries to exact excerpts.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["anchor_id", "artifact_ref", "excerpt", "captured_at", "trust_level"],
+  "properties": {
+    "anchor_id": {
+      "$ref": "./primitives.schema.json#/$defs/Uuid"
+    },
+    "artifact_ref": {
+      "$ref": "./artifact-ref.schema.json"
+    },
+    "excerpt": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4000,
+      "description": "Verbatim quoted excerpt from the source artifact."
+    },
+    "excerpt_hash": {
+      "$ref": "./primitives.schema.json#/$defs/ContentFingerprint"
+    },
+    "locator": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "section": { "type": "string", "maxLength": 256 },
+        "page": { "type": "integer", "minimum": 1 },
+        "line_start": { "type": "integer", "minimum": 1 },
+        "line_end": { "type": "integer", "minimum": 1 },
+        "char_offset_start": { "type": "integer", "minimum": 0 },
+        "char_offset_end": { "type": "integer", "minimum": 0 },
+        "url_fragment": { "type": "string", "maxLength": 256 }
+      }
+    },
+    "captured_at": {
+      "$ref": "./primitives.schema.json#/$defs/UtcTimestamp"
+    },
+    "trust_level": {
+      "$ref": "./primitives.schema.json#/$defs/TrustLevel"
+    }
+  }
+}

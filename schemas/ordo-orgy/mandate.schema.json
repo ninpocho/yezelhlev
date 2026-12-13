@@ -1,0 +1,255 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ninpocho.dev/schemas/ordo-orgy/mandate.schema.json",
+  "title": "Ordo-Orgy Mandate & Lease Protocol",
+  "description": "Strongly-typed Mandate specifications, outbound pull-leasing, TTL renewal, idempotent event reporting, and completion schemas.",
+  "$defs": {
+    "ExecutionStage": {
+      "type": "string",
+      "enum": ["scout", "commit"],
+      "description": "Scout-then-Commit early stopping phase enforced by ordo."
+    },
+    "BudgetCap": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["max_cost_usd", "max_wall_seconds"],
+      "properties": {
+        "max_cost_usd": { "type": "number", "minimum": 0 },
+        "max_tokens_total": { "type": "integer", "minimum": 0 },
+        "max_wall_seconds": { "type": "integer", "minimum": 1 }
+      }
+    },
+    "RadarScoutSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "watch_id", "sources", "max_items"],
+      "properties": {
+        "kind": { "const": "radar_scout" },
+        "watch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "minItems": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "since_timestamp": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" },
+        "max_items": { "type": "integer", "minimum": 1, "maximum": 500 }
+      }
+    },
+    "RadarDeepDiveSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "watch_id", "target_artifact", "focus_questions"],
+      "properties": {
+        "kind": { "const": "radar_deep_dive" },
+        "watch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "target_artifact": { "$ref": "../common/artifact-ref.schema.json" },
+        "focus_questions": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 512 },
+          "minItems": 1
+        },
+        "propose_to_dantalian": { "type": "boolean", "default": true }
+      }
+    },
+    "SpoolIngestSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "spool_id", "source_watch_id", "staged_artifact"],
+      "properties": {
+        "kind": { "const": "spool_ingest" },
+        "spool_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "source_watch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "staged_artifact": { "$ref": "../common/artifact-ref.schema.json" }
+      }
+    },
+    "CodeTaskSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "repo_url", "base_ref", "goal_summary"],
+      "properties": {
+        "kind": { "const": "code_task" },
+        "repo_url": { "type": "string", "minLength": 1, "maxLength": 1024 },
+        "base_ref": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "goal_summary": { "type": "string", "minLength": 1, "maxLength": 4000 },
+        "allow_pr_creation": { "type": "boolean", "default": false }
+      }
+    },
+    "GenericJobSpec": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "job_type", "parameters"],
+      "properties": {
+        "kind": { "const": "generic_job" },
+        "job_type": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "parameters": {
+          "type": "object",
+          "additionalProperties": {
+            "type": ["string", "number", "boolean", "null"]
+          }
+        }
+      }
+    },
+    "MandateSpec": {
+      "oneOf": [
+        { "$ref": "#/$defs/RadarScoutSpec" },
+        { "$ref": "#/$defs/RadarDeepDiveSpec" },
+        { "$ref": "#/$defs/SpoolIngestSpec" },
+        { "$ref": "#/$defs/CodeTaskSpec" },
+        { "$ref": "#/$defs/GenericJobSpec" }
+      ],
+      "description": "Tagged union discriminated by the `kind` field for compile-time type safety in Rust/TS/Python."
+    },
+    "Mandate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "mandate_id",
+        "stage",
+        "spec",
+        "required_capabilities",
+        "min_trust_level",
+        "budget_cap",
+        "created_at"
+      ],
+      "properties": {
+        "mandate_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "stage": { "$ref": "#/$defs/ExecutionStage" },
+        "spec": { "$ref": "#/$defs/MandateSpec" },
+        "required_capabilities": {
+          "type": "array",
+          "items": { "$ref": "../common/primitives.schema.json#/$defs/CapabilityTag" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "min_trust_level": { "$ref": "../common/primitives.schema.json#/$defs/TrustLevel" },
+        "budget_cap": { "$ref": "#/$defs/BudgetCap" },
+        "input_artifacts": {
+          "type": "array",
+          "items": { "$ref": "../common/artifact-ref.schema.json" }
+        },
+        "created_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" },
+        "deadline_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    },
+    "LeasePullRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "boot_id", "capabilities", "max_items", "requested_ttl_seconds"],
+      "properties": {
+        "node_id": { "$ref": "./runner.schema.json#/$defs/NodeId" },
+        "boot_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "capabilities": {
+          "type": "array",
+          "items": { "$ref": "../common/primitives.schema.json#/$defs/CapabilityTag" },
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "max_items": { "type": "integer", "minimum": 1, "maximum": 10 },
+        "requested_ttl_seconds": { "type": "integer", "minimum": 15, "maximum": 3600 }
+      }
+    },
+    "LeasedMandate": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "lease_expires_at", "mandate"],
+      "properties": {
+        "lease_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "lease_expires_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" },
+        "mandate": { "$ref": "#/$defs/Mandate" }
+      }
+    },
+    "LeasePullResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["leases", "poll_backoff_seconds"],
+      "properties": {
+        "leases": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/LeasedMandate" }
+        },
+        "poll_backoff_seconds": { "type": "integer", "minimum": 1, "maximum": 300 }
+      }
+    },
+    "LeaseRenewRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "boot_id", "extend_seconds"],
+      "properties": {
+        "node_id": { "$ref": "./runner.schema.json#/$defs/NodeId" },
+        "boot_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "extend_seconds": { "type": "integer", "minimum": 15, "maximum": 3600 }
+      }
+    },
+    "LeaseRenewResponse": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lease_id", "lease_expires_at", "should_abort"],
+      "properties": {
+        "lease_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "lease_expires_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" },
+        "should_abort": { "type": "boolean" }
+      }
+    },
+    "MandateEventKind": {
+      "type": "string",
+      "enum": ["progress", "scout_hit", "approval_requested", "warning"]
+    },
+    "MandateEventRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "boot_id", "event_id", "kind", "message", "emitted_at"],
+      "properties": {
+        "node_id": { "$ref": "./runner.schema.json#/$defs/NodeId" },
+        "boot_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "event_id": {
+          "$ref": "../common/primitives.schema.json#/$defs/Uuid",
+          "description": "Idempotency key for event deduplication on retry."
+        },
+        "kind": { "$ref": "#/$defs/MandateEventKind" },
+        "message": { "type": "string", "minLength": 1, "maxLength": 2048 },
+        "evidence_anchors": {
+          "type": "array",
+          "items": { "$ref": "../common/evidence-anchor.schema.json" }
+        },
+        "partial_usage": { "$ref": "../common/primitives.schema.json#/$defs/BudgetUsage" },
+        "emitted_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    },
+    "MandateOutcome": {
+      "type": "string",
+      "enum": [
+        "succeeded",
+        "failed",
+        "aborted_budget",
+        "aborted_cancelled",
+        "rejected_trust"
+      ]
+    },
+    "MandateResultRequest": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["node_id", "boot_id", "outcome", "usage", "completed_at"],
+      "properties": {
+        "node_id": { "$ref": "./runner.schema.json#/$defs/NodeId" },
+        "boot_id": { "$ref": "../common/primitives.schema.json#/$defs/Uuid" },
+        "outcome": { "$ref": "#/$defs/MandateOutcome" },
+        "summary": { "type": "string", "maxLength": 4000 },
+        "output_artifacts": {
+          "type": "array",
+          "items": { "$ref": "../common/artifact-ref.schema.json" }
+        },
+        "evidence_anchors": {
+          "type": "array",
+          "items": { "$ref": "../common/evidence-anchor.schema.json" }
+        },
+        "usage": { "$ref": "../common/primitives.schema.json#/$defs/BudgetUsage" },
+        "error": { "$ref": "../common/primitives.schema.json#/$defs/ErrorResponse" },
+        "completed_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    }
+  }
+}

@@ -1,0 +1,73 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://ninpocho.dev/schemas/ordo-giftia/radar.schema.json",
+  "title": "Ordo-Giftia Radar Watch & OCO Budget",
+  "description": "Focus/Watch rules and OCO bidirectional budget snapshots exposed to giftia (v0.1 draft).",
+  "$defs": {
+    "WatchCategory": {
+      "type": "string",
+      "enum": ["arxiv_tech", "macro_finance", "github_release", "custom"]
+    },
+    "WatchRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["watch_id", "name", "category", "sources", "enabled", "schedule_cron"],
+      "properties": {
+        "watch_id": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 256 },
+        "category": { "$ref": "#/$defs/WatchCategory" },
+        "sources": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 1024 },
+          "minItems": 1
+        },
+        "keywords": {
+          "type": "array",
+          "items": { "type": "string", "minLength": 1, "maxLength": 128 }
+        },
+        "schedule_cron": { "type": "string", "minLength": 5, "maxLength": 64 },
+        "daily_scout_limit": { "type": "integer", "minimum": 1, "maximum": 1000 },
+        "daily_alert_limit": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "enabled": { "type": "boolean" }
+      }
+    },
+    "OcoBudgetSnapshot": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "window_date_utc",
+        "daily_cost_cap_usd",
+        "daily_cost_spent_usd",
+        "daily_noise_cap_items",
+        "daily_noise_emitted_items",
+        "circuit_breaker_tripped"
+      ],
+      "properties": {
+        "window_date_utc": { "type": "string", "format": "date" },
+        "daily_cost_cap_usd": { "type": "number", "minimum": 0 },
+        "daily_cost_spent_usd": { "type": "number", "minimum": 0 },
+        "daily_noise_cap_items": { "type": "integer", "minimum": 0 },
+        "daily_noise_emitted_items": { "type": "integer", "minimum": 0 },
+        "circuit_breaker_tripped": { "type": "boolean" }
+      }
+    },
+    "FocusState": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["active_focus_tags", "paused", "watches", "budget", "updated_at"],
+      "properties": {
+        "active_focus_tags": {
+          "type": "array",
+          "items": { "type": "string", "maxLength": 64 }
+        },
+        "paused": { "type": "boolean" },
+        "watches": {
+          "type": "array",
+          "items": { "$ref": "#/$defs/WatchRule" }
+        },
+        "budget": { "$ref": "#/$defs/OcoBudgetSnapshot" },
+        "updated_at": { "$ref": "../common/primitives.schema.json#/$defs/UtcTimestamp" }
+      }
+    }
+  }
+}
