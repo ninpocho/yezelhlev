@@ -3,23 +3,26 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Validation, codegen, and docs preview tooling for ninpocho/yezelhlev contracts",
+  "packageManager": "pnpm@12.21.0",
+  "description": "Protobuf, Buf, protovalidate, and ConnectRPC codegen & verification tooling for ninpocho/yezelhlev",
   "scripts": {
-    "validate": "node scripts/validate.mjs",
-    "codegen:bundle": "node scripts/bundle.mjs",
-    "codegen:ts": "node scripts/codegen-ts.mjs",
-    "codegen:py": "node scripts/codegen-py.mjs",
-    "codegen:rust": "node scripts/codegen-rust.mjs",
+    "setup:plugins": "node scripts/setup-plugins.mjs",
+    "lint": "buf lint && node scripts/verify-scopes.mjs",
+    "breaking": "node scripts/check-breaking.mjs",
+    "validate": "pnpm run lint",
+    "codegen:proto": "node scripts/codegen.mjs",
     "codegen:docs": "node scripts/codegen-docs.mjs",
-    "codegen": "npm run codegen:bundle && npm run codegen:ts && npm run codegen:py && npm run codegen:rust && npm run codegen:docs",
-    "check": "npm run validate && npm run codegen"
+    "codegen": "pnpm run codegen:proto && pnpm run codegen:docs",
+    "verify": "node scripts/verify-all.mjs",
+    "check": "pnpm run validate && pnpm run codegen && pnpm run verify"
   },
   "devDependencies": {
+    "@bufbuild/buf": "^1.50.0",
+    "@bufbuild/protobuf": "^2.2.0",
+    "@bufbuild/protoc-gen-es": "^2.2.0",
+    "@bufbuild/protovalidate": "^0.8.0",
+    "@connectrpc/connect": "^2.0.0",
     "@redocly/cli": "^1.28.0",
-    "ajv": "^8.17.1",
-    "ajv-formats": "^3.0.1",
-    "openapi-typescript": "^7.6.0",
-    "quicktype": "^23.2.4",
     "typescript": "^5.8.2"
   }
 }

@@ -1,0 +1,101 @@
+name: Release Multi-Language SDKs
+
+on:
+  push:
+    tags:
+      - "v[0-9]+.[0-9]+.[0-9]*"
+
+permissions:
+  contents: write
+
+jobs:
+  release-sdks:
+    runs-on: ubuntu-latest
+    env:
+      YEZELHLEV_VERSION: ${{ github.ref_name }}
+    steps:
+      - name: Checkout repository with full tag history
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: "pnpm"
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: "pip"
+          cache-dependency-path: requirements-dev.txt
+
+      - name: Setup Rust toolchain
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Cache local Protobuf compiler plugins (.tools/bin)
+        uses: actions/cache@v4
+        with:
+          path: .tools/bin
+          key: proto-plugins-${{ runner.os }}-${{ hashFiles('scripts/setup-plugins.mjs') }}
+
+      - name: Install Node & Python tooling
+        run: |
+          pnpm install --frozen-lockfile
+          pip install -r requirements-dev.txt build
+
+      - name: Check backward compatibility against prior v* tag
+        run: pnpm run breaking
+
+      - name: Validate, generate, and compile-verify all SDKs
+        run: pnpm run check
+
+      - name: Assemble unified SDK branch tree
+        run: node scripts/prepare-sdk-tree.mjs /tmp/sdk-tree
+
+      - name: Publish prebuilt SDK tree to 'sdk' branch and tag 'sdk/${{ github.ref_name }}'
+        run: |
+          SDK_TAG="sdk/${YEZELHLEV_VERSION}"
+          WORK_DIR="/tmp/sdk-publish"
+          git clone --no-checkout "https://x-access-token:${GITHUB_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" "${WORK_DIR}"
+          cd "${WORK_DIR}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+
+          if git ls-remote --exit-code --heads origin sdk >/dev/null 2>&1; then
+            git fetch origin sdk
+            git checkout -B sdk origin/sdk
+            git rm -rf --ignore-unmatch .
+          else
+            git checkout --orphan sdk
+            git rm -rf --ignore-unmatch .
+          fi
+
+          cp -a /tmp/sdk-tree/. .
+          git add -A
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(sdk): release ${YEZELHLEV_VERSION} from ${GITHUB_SHA}"
+          else
+            git commit --allow-empty -m "chore(sdk): release ${YEZELHLEV_VERSION} from ${GITHUB_SHA}"
+          fi
+          git tag -fa "${SDK_TAG}" -m "Prebuilt multi-language SDKs for ${YEZELHLEV_VERSION}"
+          git push origin sdk
+          git push origin "refs/tags/${SDK_TAG}" --force
+
+      - name: Build GitHub Release archives (.whl, .tar.gz, .tgz, docs.zip)
+        run: |
+          mkdir -p /tmp/release-assets
+          python -m build generated/python --outdir /tmp/release-assets
+          npm pack ./generated/ts --pack-destination /tmp/release-assets
+          (cd generated/docs && zip -r "/tmp/release-assets/yezelhlev-docs-${YEZELHLEV_VERSION}.zip" .)
+
+      - name: Create GitHub Release with prebuilt SDKs and HTML previews
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: /tmp/release-assets/*

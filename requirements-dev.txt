@@ -1,3 +1,5 @@
-datamodel-code-generator==0.28.5
-pydantic==2.10.6
-email-validator==2.2.0
+protobuf-py==0.7.0
+protoc-gen-py==0.7.0
+connectrpc==0.14.0
+protoc-gen-connectrpc==0.14.0
+protovalidate==2.2.0

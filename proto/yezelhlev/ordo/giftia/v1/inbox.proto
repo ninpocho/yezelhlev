@@ -1,0 +1,215 @@
+syntax = "proto3";
+
+package yezelhlev.ordo.giftia.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/artifact.proto";
+import "yezelhlev/common/v1/auth.proto";
+import "yezelhlev/common/v1/primitives.proto";
+
+enum TriageStatus {
+  TRIAGE_STATUS_UNSPECIFIED = 0;
+  TRIAGE_STATUS_PENDING_REVIEW = 1;
+  TRIAGE_STATUS_APPROVED = 2;
+  TRIAGE_STATUS_REJECTED = 3;
+  TRIAGE_STATUS_ARCHIVED = 4;
+  TRIAGE_STATUS_DISMISSED_NOISE = 5;
+  TRIAGE_STATUS_EXPIRED = 6;
+}
+
+enum TriageKind {
+  TRIAGE_KIND_UNSPECIFIED = 0;
+  TRIAGE_KIND_RADAR_HIT = 1;
+  TRIAGE_KIND_MANDATE_APPROVAL = 2;
+  TRIAGE_KIND_OPERATOR_PROMOTION = 3;
+  TRIAGE_KIND_CONFLICT_SUPERSEDE = 4;
+  TRIAGE_KIND_BUDGET_ALERT = 5;
+}
+
+enum ApprovalActionType {
+  APPROVAL_ACTION_TYPE_UNSPECIFIED = 0;
+  APPROVAL_ACTION_TYPE_APPROVE_DEEP_DIVE = 1;
+  APPROVAL_ACTION_TYPE_APPROVE_COMMIT = 2;
+  APPROVAL_ACTION_TYPE_PROMOTE_OPERATOR = 3;
+  APPROVAL_ACTION_TYPE_ARCHIVE = 4;
+  APPROVAL_ACTION_TYPE_DISMISS_NOISE = 5;
+  APPROVAL_ACTION_TYPE_REJECT = 6;
+}
+
+enum ApprovalActor {
+  APPROVAL_ACTOR_UNSPECIFIED = 0;
+  APPROVAL_ACTOR_WEB_OWNER = 1;
+  APPROVAL_ACTOR_EMAIL_REPLY = 2;
+  APPROVAL_ACTOR_AMADEUS_DM = 3;
+}
+
+message TriageItem {
+  string triage_id = 1 [(buf.validate.field).string.uuid = true];
+  optional string mandate_id = 2 [(buf.validate.field).string.uuid = true];
+  optional string watch_id = 3 [(buf.validate.field).string.max_len = 128];
+  TriageKind kind = 4 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  TriageStatus status = 5 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional ApprovalActionType resolution_action = 6 [(buf.validate.field).enum.defined_only = true];
+  string title = 7 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 512
+  }];
+  string summary = 8 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 4000
+  }];
+  optional double score = 9 [(buf.validate.field).double = {
+    gte: 0.0,
+    lte: 1.0
+  }];
+  yezelhlev.common.v1.TrustLevel trust_level = 10 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  repeated yezelhlev.common.v1.ArtifactRef artifacts = 11;
+  repeated yezelhlev.common.v1.EvidenceAnchor evidence_anchors = 12;
+  google.protobuf.Timestamp created_at = 13 [(buf.validate.field).required = true];
+  optional google.protobuf.Timestamp resolved_at = 14;
+}
+
+message ListTriageInboxRequest {
+  optional TriageStatus status = 1 [(buf.validate.field).enum.defined_only = true];
+  optional string watch_id = 2 [(buf.validate.field).string.max_len = 128];
+  optional uint32 limit = 3 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 100
+  }];
+  optional string cursor = 4 [(buf.validate.field).string.max_len = 256];
+}
+
+message ListTriageInboxResponse {
+  repeated TriageItem items = 1;
+  uint64 total_pending = 2;
+  optional string next_cursor = 3 [(buf.validate.field).string.max_len = 256];
+}
+
+// Outcome of committing an owner approval decision to the ordo ledger.
+message ApprovalActionResult {
+  string triage_id = 1 [(buf.validate.field).string.uuid = true];
+  TriageStatus new_status = 2 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  ApprovalActionType resolution_action = 3 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  repeated string spawned_mandate_ids = 4 [(buf.validate.field).repeated.items.string.uuid = true];
+}
+
+message SubmitApprovalActionRequest {
+  string triage_id = 1 [(buf.validate.field).string.uuid = true];
+  // Required client-generated key to guarantee exactly-once state transition on retry.
+  string idempotency_key = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  ApprovalActionType action = 3 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  ApprovalActor actor = 4 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional string note = 5 [(buf.validate.field).string.max_len = 2048];
+  google.protobuf.Timestamp decided_at = 6 [(buf.validate.field).required = true];
+}
+
+message SubmitApprovalActionResponse {
+  ApprovalActionResult result = 1 [(buf.validate.field).required = true];
+}
+
+message EmailCallbackEntry {
+  // Short deterministic reference code embedded in daily digest email lines (e.g. R01, A7F2).
+  string reply_code = 1 [(buf.validate.field).string.pattern = "^[A-Z0-9]{4,16}$"];
+  string triage_id = 2 [(buf.validate.field).string.uuid = true];
+  repeated ApprovalActionType allowed_actions = 3 [(buf.validate.field).repeated.items.enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+}
+
+message DigestPayload {
+  string digest_id = 1 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp window_start = 2 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp window_end = 3 [(buf.validate.field).required = true];
+  repeated TriageItem items = 4;
+  repeated EmailCallbackEntry email_callbacks = 5;
+  // Hard expiration timestamp after which reply_codes in this digest are rejected to prevent stale replay.
+  google.protobuf.Timestamp callbacks_expire_at = 6 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp generated_at = 7 [(buf.validate.field).required = true];
+}
+
+message GetLatestDigestRequest {}
+
+message GetLatestDigestResponse {
+  DigestPayload digest = 1 [(buf.validate.field).required = true];
+}
+
+message EmailReplyCommand {
+  string reply_code = 1 [(buf.validate.field).string.pattern = "^[A-Z0-9]{4,16}$"];
+  ApprovalActionType action = 2 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional string note = 3 [(buf.validate.field).string.max_len = 1024];
+}
+
+message RouteEmailReplyRequest {
+  // Derived from the inbound email Message-ID to prevent duplicate replay.
+  string idempotency_key = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  string digest_id = 2 [(buf.validate.field).string.uuid = true];
+  string sender_address = 3 [(buf.validate.field).string = {
+    email: true,
+    max_len: 254
+  }];
+  // giftia must verify both DKIM/SPF and owner allowlist before routing to ordo.
+  bool dkim_spf_verified = 4 [(buf.validate.field).bool.const = true];
+  repeated EmailReplyCommand commands = 5 [(buf.validate.field).repeated.min_items = 1];
+  google.protobuf.Timestamp received_at = 6 [(buf.validate.field).required = true];
+}
+
+message RouteEmailReplyResponse {
+  repeated ApprovalActionResult results = 1;
+}
+
+// Triage inbox, daily email digest with callback TTL, and idempotent human approvals.
+service InboxService {
+  // Query triage items pending review or recently resolved.
+  rpc ListTriageInbox(ListTriageInboxRequest) returns (ListTriageInboxResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Apply owner decision to a triage item and advance ordo state machine.
+  rpc SubmitApprovalAction(SubmitApprovalActionRequest) returns (SubmitApprovalActionResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_APPROVE;
+  }
+
+  // Fetch structured daily digest payload with deterministic email callback codes.
+  rpc GetLatestDigest(GetLatestDigestRequest) returns (GetLatestDigestResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Route verified email reply commands back to ordo approvals.
+  rpc RouteEmailReply(RouteEmailReplyRequest) returns (RouteEmailReplyResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_APPROVE;
+  }
+}

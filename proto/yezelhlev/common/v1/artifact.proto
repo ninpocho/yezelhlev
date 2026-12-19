@@ -1,0 +1,74 @@
+syntax = "proto3";
+
+package yezelhlev.common.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/primitives.proto";
+
+// Semantic category of a referenced external or cross-system artifact.
+enum ArtifactKind {
+  ARTIFACT_KIND_UNSPECIFIED = 0;
+  ARTIFACT_KIND_URL = 1;
+  ARTIFACT_KIND_GITHUB_PR = 2;
+  ARTIFACT_KIND_DANTALIAN_DOC = 3;
+  ARTIFACT_KIND_DANTALIAN_CHUNK = 4;
+  ARTIFACT_KIND_VPS_SPOOL_BLOB = 5;
+  ARTIFACT_KIND_EMAIL_THREAD = 6;
+  ARTIFACT_KIND_REPORT_MARKDOWN = 7;
+  ARTIFACT_KIND_LOCAL_FILE_HANDLE = 8;
+}
+
+// Typed pointer to an external or cross-system artifact without embedding heavy payloads
+// inside control-plane messages.
+message ArtifactRef {
+  string artifact_id = 1 [(buf.validate.field).string.uuid = true];
+  ArtifactKind kind = 2 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  // Canonical locator (https://..., spool://..., dantalian://doc/..., etc.).
+  string uri = 3 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 2048
+  }];
+  optional string title = 4 [(buf.validate.field).string.max_len = 512];
+  optional string mime_type = 5 [(buf.validate.field).string.max_len = 128];
+  optional uint64 size_bytes = 6;
+  optional ContentFingerprint fingerprint = 7;
+  TrustLevel trust_level = 8 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  google.protobuf.Timestamp created_at = 9 [(buf.validate.field).required = true];
+  map<string, ScalarValue> metadata = 10;
+}
+
+// Fine-grained positional span inside a source document or web resource.
+message SourceLocator {
+  optional string section = 1 [(buf.validate.field).string.max_len = 256];
+  optional uint32 page = 2 [(buf.validate.field).uint32.gte = 1];
+  optional uint32 line_start = 3 [(buf.validate.field).uint32.gte = 1];
+  optional uint32 line_end = 4 [(buf.validate.field).uint32.gte = 1];
+  optional uint64 char_offset_start = 5;
+  optional uint64 char_offset_end = 6;
+  optional string url_fragment = 7 [(buf.validate.field).string.max_len = 256];
+}
+
+// Verifiable source grounding anchor linking claims or summaries to exact excerpts.
+message EvidenceAnchor {
+  string anchor_id = 1 [(buf.validate.field).string.uuid = true];
+  ArtifactRef artifact_ref = 2 [(buf.validate.field).required = true];
+  // Verbatim quoted excerpt from the source artifact.
+  string excerpt = 3 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 4000
+  }];
+  optional ContentFingerprint excerpt_hash = 4;
+  optional SourceLocator locator = 5;
+  google.protobuf.Timestamp captured_at = 6 [(buf.validate.field).required = true];
+  TrustLevel trust_level = 7 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+}

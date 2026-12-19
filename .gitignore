@@ -1,8 +1,8 @@
 node_modules/
 .venv/
+.tools/
 generated/
 target/
-pip-metadata-*/
-pip-unpack-*/
+pip-*/
 *.log
 .DS_Store

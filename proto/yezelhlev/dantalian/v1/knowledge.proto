@@ -1,0 +1,129 @@
+syntax = "proto3";
+
+package yezelhlev.dantalian.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/artifact.proto";
+import "yezelhlev/common/v1/auth.proto";
+import "yezelhlev/common/v1/primitives.proto";
+
+enum CandidateIngestionStatus {
+  CANDIDATE_INGESTION_STATUS_UNSPECIFIED = 0;
+  CANDIDATE_INGESTION_STATUS_INGESTED = 1;
+  CANDIDATE_INGESTION_STATUS_DUPLICATE_SKIPPED = 2;
+  CANDIDATE_INGESTION_STATUS_CONFLICT_PENDING = 3;
+}
+
+message ProposeCandidateRequest {
+  yezelhlev.common.v1.ArtifactRef source_artifact = 1 [(buf.validate.field).required = true];
+  string title = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 512
+  }];
+  string content_markdown = 3 [(buf.validate.field).string.min_len = 1];
+  repeated string tags = 4 [(buf.validate.field).repeated.items.string.max_len = 64];
+  yezelhlev.common.v1.TrustLevel trust_level = 5 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  repeated yezelhlev.common.v1.EvidenceAnchor evidence_anchors = 6;
+  google.protobuf.Timestamp proposed_at = 7 [(buf.validate.field).required = true];
+}
+
+message ProposeCandidateResponse {
+  string doc_id = 1 [(buf.validate.field).string.uuid = true];
+  CandidateIngestionStatus status = 2 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  yezelhlev.common.v1.ArtifactRef doc_ref = 3 [(buf.validate.field).required = true];
+  repeated string conflict_ids = 4 [(buf.validate.field).repeated.items.string.uuid = true];
+}
+
+message HybridQueryRequest {
+  string query_text = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 2048
+  }];
+  optional uint32 top_k = 2 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 50
+  }];
+  optional bool expand_parent_doc = 3;
+  optional yezelhlev.common.v1.TrustLevel min_trust_level = 4 [(buf.validate.field).enum.defined_only = true];
+  repeated string tags = 5 [(buf.validate.field).repeated.items.string.max_len = 64];
+}
+
+message HybridHit {
+  yezelhlev.common.v1.ArtifactRef chunk_ref = 1 [(buf.validate.field).required = true];
+  optional yezelhlev.common.v1.ArtifactRef parent_doc_ref = 2;
+  double score = 3 [(buf.validate.field).double.gte = 0.0];
+  string snippet = 4;
+  yezelhlev.common.v1.EvidenceAnchor evidence_anchor = 5 [(buf.validate.field).required = true];
+}
+
+message HybridQueryResponse {
+  repeated HybridHit hits = 1;
+  uint64 elapsed_ms = 2;
+}
+
+message VerifyGroundingRequest {
+  string claim = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 4000
+  }];
+  repeated yezelhlev.common.v1.EvidenceAnchor anchors = 2 [(buf.validate.field).repeated.min_items = 1];
+}
+
+message VerifyGroundingResponse {
+  bool grounded = 1;
+  repeated string matched_anchor_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
+  repeated string missing_anchor_ids = 3 [(buf.validate.field).repeated.items.string.uuid = true];
+}
+
+message SupersedeKnowledgeRequest {
+  string new_doc_id = 1 [(buf.validate.field).string.uuid = true];
+  repeated string superseded_doc_ids = 2 [(buf.validate.field).repeated = {
+    min_items: 1,
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  string reason = 3 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 1024
+  }];
+  google.protobuf.Timestamp approved_at = 4 [(buf.validate.field).required = true];
+}
+
+message SupersedeKnowledgeResponse {
+  uint32 superseded_count = 1;
+}
+
+// Dantalian Knowledge & Hybrid RAG contract (Phase 2).
+// giftia is permitted direct read-only access to HybridQuery and VerifyGrounding
+// using a knowledge:read scoped token.
+service KnowledgeService {
+  // Propose a new artifact/document candidate for structured ingestion.
+  rpc ProposeCandidate(ProposeCandidateRequest) returns (ProposeCandidateResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_KNOWLEDGE_WRITE;
+  }
+
+  // Read-only hybrid retrieval (FTS5 + vector + graph with parent expansion).
+  rpc HybridQuery(HybridQueryRequest) returns (HybridQueryResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_KNOWLEDGE_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Verify that cited EvidenceAnchors remain valid and match stored excerpts.
+  rpc VerifyGrounding(VerifyGroundingRequest) returns (VerifyGroundingResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_KNOWLEDGE_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Mark older conflicting documents as superseded by an authoritative revision.
+  rpc SupersedeKnowledge(SupersedeKnowledgeRequest) returns (SupersedeKnowledgeResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_KNOWLEDGE_WRITE;
+  }
+}

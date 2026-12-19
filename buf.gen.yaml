@@ -1,0 +1,54 @@
+version: v2
+managed:
+  enabled: false
+plugins:
+  # 1. TypeScript (Protobuf-ES v2 + Connect-ES v2 unified descriptors)
+  - local: protoc-gen-es
+    out: generated/ts/src
+    include_imports: true
+    strategy: all
+    opt:
+      - target=ts
+      - import_extension=js
+
+  # 2. Python (protobuf-py + connect-py, vendoring buf.validate under yezelhlev._vendor)
+  - local: protoc-gen-py
+    out: generated/python
+    include_imports: true
+    strategy: all
+    opt:
+      - init_files=false
+      - map_imports=buf/**:yezelhlev._vendor
+      - map_imports=yezelhlev/**:.
+  - local: protoc-gen-connectrpc
+    out: generated/python
+    strategy: all
+    opt:
+      - map_imports=buf/**:yezelhlev._vendor
+      - map_imports=yezelhlev/**:.
+
+  # 3. Rust (Buffa zero-copy messages + ConnectRPC Tower services & clients)
+  - local: protoc-gen-buffa
+    out: generated/rust/src/gen/buffa
+    strategy: all
+    opt:
+      - json=true
+  - local: protoc-gen-buffa-packaging
+    out: generated/rust/src/gen/buffa
+    strategy: all
+  - local: protoc-gen-connect-rust
+    out: generated/rust/src/gen/connect
+    strategy: all
+    opt:
+      - extern_path=.=crate
+  - local: protoc-gen-buffa-packaging
+    out: generated/rust/src/gen/connect
+    strategy: all
+    opt:
+      - filter=services
+
+  # 4. OpenAPI 3.1 specs (for human-readable Redocly HTML preview comparison)
+  - local: protoc-gen-connect-openapi
+    out: generated/docs/openapi
+    opt:
+      - format=yaml

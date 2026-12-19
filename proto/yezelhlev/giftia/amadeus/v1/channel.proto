@@ -1,0 +1,79 @@
+syntax = "proto3";
+
+package yezelhlev.giftia.amadeus.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/artifact.proto";
+import "yezelhlev/common/v1/auth.proto";
+
+enum DmCommandIntent {
+  DM_COMMAND_INTENT_UNSPECIFIED = 0;
+  DM_COMMAND_INTENT_QUERY_KNOWLEDGE = 1;
+  DM_COMMAND_INTENT_INBOX_STATUS = 2;
+  DM_COMMAND_INTENT_APPROVE_ITEM = 3;
+  DM_COMMAND_INTENT_SUBMIT_MANDATE = 4;
+}
+
+message ChannelReply {
+  string request_id = 1 [(buf.validate.field).string.uuid = true];
+  string reply_markdown = 2 [(buf.validate.field).string.max_len = 8000];
+  repeated yezelhlev.common.v1.EvidenceAnchor evidence_anchors = 3;
+  repeated string referenced_triage_ids = 4 [(buf.validate.field).repeated.items.string.uuid = true];
+  google.protobuf.Timestamp responded_at = 5 [(buf.validate.field).required = true];
+}
+
+message DmQueryRequest {
+  string request_id = 1 [(buf.validate.field).string.uuid = true];
+  string owner_identity = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  string query_text = 3 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 2048
+  }];
+  bool include_inbox_summary = 4;
+  google.protobuf.Timestamp requested_at = 5 [(buf.validate.field).required = true];
+}
+
+message DmQueryResponse {
+  ChannelReply reply = 1 [(buf.validate.field).required = true];
+}
+
+message DmCommandRequest {
+  string request_id = 1 [(buf.validate.field).string.uuid = true];
+  string owner_identity = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  DmCommandIntent intent = 3 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional string target_triage_id = 4 [(buf.validate.field).string.uuid = true];
+  string text = 5 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 4000
+  }];
+  google.protobuf.Timestamp requested_at = 6 [(buf.validate.field).required = true];
+}
+
+message DmCommandResponse {
+  ChannelReply reply = 1 [(buf.validate.field).required = true];
+}
+
+// Minimal authenticated channel exposed by giftia solely for amadeus owner DM (Phase 4).
+// amadeus group chats remain completely isolated from the ecosystem.
+service DmChannelService {
+  // Run a lightweight read-only knowledge/inbox query from owner DM.
+  rpc DmQuery(DmQueryRequest) returns (DmQueryResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_CHANNEL_DM;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Route an explicit owner DM action (approval or lightweight mandate) to giftia.
+  rpc DmCommand(DmCommandRequest) returns (DmCommandResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_CHANNEL_DM;
+  }
+}

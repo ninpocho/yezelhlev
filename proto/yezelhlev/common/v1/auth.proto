@@ -1,0 +1,24 @@
+syntax = "proto3";
+
+package yezelhlev.common.v1;
+
+import "google/protobuf/descriptor.proto";
+
+// Least-privilege authorization scopes enforced across process boundaries.
+enum AuthScope {
+  AUTH_SCOPE_UNSPECIFIED = 0;
+  AUTH_SCOPE_RUNNER_REGISTER = 1;
+  AUTH_SCOPE_RUNNER_LEASE = 2;
+  AUTH_SCOPE_GIFTIA_READ = 3;
+  AUTH_SCOPE_GIFTIA_APPROVE = 4;
+  AUTH_SCOPE_GIFTIA_ADMIN = 5;
+  AUTH_SCOPE_KNOWLEDGE_READ = 6;
+  AUTH_SCOPE_KNOWLEDGE_WRITE = 7;
+  AUTH_SCOPE_CHANNEL_DM = 8;
+}
+
+extend google.protobuf.MethodOptions {
+  // Mandatory authorization scope required to invoke an RPC method.
+  // Verified at CI time to ensure fail-closed coverage across all services.
+  AuthScope required_scope = 50001;
+}

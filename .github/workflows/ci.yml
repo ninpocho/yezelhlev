@@ -3,7 +3,6 @@ name: Validate & Codegen Contracts
 on:
   push:
     branches: [main]
-    tags: ["v*"]
   pull_request:
 
 jobs:
@@ -12,12 +11,17 @@ jobs:
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
           node-version: "22"
-          cache: "npm"
+          cache: "pnpm"
 
       - name: Setup Python
         uses: actions/setup-python@v5
@@ -29,26 +33,32 @@ jobs:
       - name: Setup Rust toolchain
         uses: dtolnay/rust-toolchain@stable
 
+      - name: Cache local Protobuf compiler plugins (.tools/bin)
+        uses: actions/cache@v4
+        with:
+          path: .tools/bin
+          key: proto-plugins-${{ runner.os }}-${{ hashFiles('scripts/setup-plugins.mjs') }}
+
       - name: Install Node tooling
-        run: npm ci
+        run: pnpm install --frozen-lockfile
 
       - name: Install Python tooling
         run: pip install -r requirements-dev.txt
 
-      - name: Validate JSON Schemas and OpenAPI contracts
-        run: npm run validate
+      - name: Provision SHA-256 verified Protobuf plugins
+        run: pnpm run setup:plugins
 
-      - name: Bundle OpenAPI specs
-        run: npm run codegen:bundle
+      - name: Check backward compatibility against latest v* tag
+        run: pnpm run breaking
 
-      - name: Generate and type-check TypeScript definitions
-        run: npm run codegen:ts
+      - name: Lint Protobuf contracts & enforce required_scope coverage
+        run: pnpm run validate
 
-      - name: Generate and verify Python Pydantic v2 models
-        run: npm run codegen:py
+      - name: Generate TypeScript, Python, Rust SDKs & HTML API previews
+        run: pnpm run codegen
 
-      - name: Generate and compile Rust serde crate
-        run: npm run codegen:rust
+      - name: Compile and verify all three generated SDKs
+        run: pnpm run verify
 
-      - name: Build static HTML API documentation preview
-        run: npm run codegen:docs
+      - name: Verify unified SDK artifact tree assembly
+        run: node scripts/prepare-sdk-tree.mjs

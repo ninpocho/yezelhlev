@@ -1,0 +1,104 @@
+syntax = "proto3";
+
+package yezelhlev.ordo.orgy.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/auth.proto";
+
+// Deployment profile of the unified orgy microkernel.
+enum RunnerProfile {
+  RUNNER_PROFILE_UNSPECIFIED = 0;
+  // Lightweight public-source fetcher co-located on VPS.
+  RUNNER_PROFILE_LITE = 1;
+  // Full execution microkernel running on the 24h local host.
+  RUNNER_PROFILE_FULL = 2;
+}
+
+// Asynchronous human approval decision piggybacked on heartbeat responses.
+message ApprovalDecisionSignal {
+  string mandate_id = 1 [(buf.validate.field).string.uuid = true];
+  bool approved = 2;
+  optional string note = 3 [(buf.validate.field).string.max_len = 1024];
+  google.protobuf.Timestamp decided_at = 4 [(buf.validate.field).required = true];
+}
+
+message RegisterRunnerRequest {
+  // Stable runner node identity bound to its scoped token (e.g. vps-lite-01, local-win-full-01).
+  string node_id = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  // Fresh UUID generated on each process startup; a new boot_id for an existing node_id
+  // lets ordo immediately reclaim stale leases.
+  string boot_id = 2 [(buf.validate.field).string.uuid = true];
+  RunnerProfile profile = 3 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  repeated string capabilities = 4 [(buf.validate.field).repeated = {
+    min_items: 1,
+    unique: true,
+    items: {
+      string: {
+        max_len: 128,
+        pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+      }
+    }
+  }];
+  uint32 max_concurrency = 5 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 64
+  }];
+  string version = 6 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 64
+  }];
+}
+
+message RegisterRunnerResponse {
+  string node_id = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  string boot_id = 2 [(buf.validate.field).string.uuid = true];
+  uint32 heartbeat_interval_seconds = 3 [(buf.validate.field).uint32 = {
+    gte: 5,
+    lte: 300
+  }];
+  // Stale leases from a previous boot_id that ordo immediately reclaimed upon re-registration.
+  repeated string reclaimed_lease_ids = 4 [(buf.validate.field).repeated.items.string.uuid = true];
+  google.protobuf.Timestamp registered_at = 5 [(buf.validate.field).required = true];
+}
+
+message HeartbeatRequest {
+  string node_id = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  string boot_id = 2 [(buf.validate.field).string.uuid = true];
+  repeated string active_lease_ids = 3 [(buf.validate.field).repeated = {
+    unique: true,
+    items: {
+      string: {uuid: true}
+    }
+  }];
+  uint32 available_slots = 4 [(buf.validate.field).uint32.lte = 64];
+  // True when a full runner can currently reach the local dantalian primary node.
+  optional bool dantalian_reachable = 5;
+  google.protobuf.Timestamp observed_at = 6 [(buf.validate.field).required = true];
+}
+
+message HeartbeatResponse {
+  google.protobuf.Timestamp server_time = 1 [(buf.validate.field).required = true];
+  // Active leases aborted by ordo (e.g. budget cutoff or user cancel).
+  repeated string cancel_lease_ids = 2 [(buf.validate.field).repeated.items.string.uuid = true];
+  repeated ApprovalDecisionSignal approval_decisions = 3;
+  // Number of VPS-staged artifacts waiting for local dantalian ingestion.
+  uint64 pending_spool_count = 4;
+}
+
+// Outbound-only runner registration and liveness control plane.
+// orgy never exposes an inbound listening port.
+service RunnerService {
+  // Register stable node_id with fresh boot_id and declared capability tags.
+  rpc RegisterRunner(RegisterRunnerRequest) returns (RegisterRunnerResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_RUNNER_REGISTER;
+  }
+
+  // Report runner liveness and receive abort/approval/spool signals.
+  rpc Heartbeat(HeartbeatRequest) returns (HeartbeatResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_RUNNER_LEASE;
+  }
+}

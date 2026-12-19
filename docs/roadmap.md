@@ -1,7 +1,7 @@
 # ninpocho 全生态工程 Roadmap（v1 草案）
 
 > **基线依据**：顶层架构备忘 v2 + Phase 0 前置技术栈、组网与安全对齐共识  
-> **当前状态**：Roadmap 与核心架构决策已定稿，正在起草 `yezelhlev` v0.1 契约草案
+> **当前状态**：Phase 0（`yezelhlev` v0.1 Protobuf / ConnectRPC 契约与三端 SDK 流水线）已完工，准备切入 Phase 1
 
 ---
 
@@ -20,7 +20,7 @@
 4. **只读查询直连边界**
    - 允许 `giftia` 持 **`knowledge:read` 只读凭证**直接调用 `dantalian` 的 `HybridQuery` 与 `VerifyGrounding`，避免只读检索绕行 `ordo`；写操作（`ProposeCandidate`、`Supersede`）仍经由 `orgy`/`ordo` 编排。
 5. **技术栈选型（安全、性能与长期可维护性优先）**
-   - **`yezelhlev`**：JSON Schema (2020-12) + OpenAPI 3.1 + AsyncAPI
+   - **`yezelhlev`**：**Protobuf (`proto3`) + Buf v2 + `protovalidate` + ConnectRPC**（统一强类型消息与跨语言 RPC Client/Server Stubs，兼顾二进制性能与 JSON 可调试性）
    - **`ordo` / `orgy` 微内核 / `talisman`**：**Rust**（内存安全、状态机代数枚举编译期检查、零重运行时、`talisman` 输出 PyO3/WASM）
    - **`dantalian`**：**Python**（PDF 解析、Embedding、混合检索与重排生态）
    - **`giftia` / `amadeus`**：**TypeScript**（Node 22+，沿用与复用现有 `Amadeus` 的安全守卫与工程规范）
@@ -47,11 +47,11 @@ Phase 4 (amadeus 私聊融合 + giftia 窄通道 + 远程 Compute Driver 弹性�
 ```
 
 ### Phase 0：契约真源与工程基座（`yezelhlev`）
-- **目标**：建立跨系统接口契约与校验流水线，用垂直切片驱动 Schema 演进，避免闭门造车。
+- **目标**：建立跨系统强类型 RPC 契约、权限门禁与多语言 SDK 分发流水线，用垂直切片驱动协议演进，避免闭门造车。
 - **交付物**：
-  - 完善 `schemas/` 与 `contracts/`（优先冻结 `common`、`ordo-orgy`、`ordo-giftia`，预留 `dantalian` 与 `giftia-amadeus` 草案，以 Git Tag `v0.1.0` 发布基线）。
-  - 搭建自动化校验脚本（JSON Schema / OpenAPI Lint、跨文件 `$ref` 解析校验）与 Rust / TS / Python 类型生成验证。
-- **验收标准**：任一 Schema 修改后，脚本能自动校验合法性并生成三端可编译的类型定义。
+  - 完善 `proto/yezelhlev/`（优先冻结 `common/v1`、`ordo/orgy/v1`、`ordo/giftia/v1`，预留 `dantalian/v1` 与 `giftia/amadeus/v1` 草案，以 Git Tag `v0.1.0` 发布基线）。
+  - 搭建自动化门禁与代码生成流水线（`buf lint`、`buf breaking` 向后兼容检查、`MethodOptions` `required_scope` 100% 覆盖校验、Rust / TS / Python ConnectRPC SDK 编译验证与 OpenAPI HTML 预览），并在打 Tag 时自动双轨发布至 `sdk/v*` 制品分支与 GitHub Release。
+- **验收标准**：任一 `.proto` 修改后，`pnpm run check` 自动完成规范与权限门禁校验，并生成三端零错误编译的 ConnectRPC Client/Server SDK 与 HTML 预览。
 
 ### Phase 1：VPS 最小闭环 — 多源情报雷达（`ordo` + `orgy` Lite + `giftia` MVP）
 - **北极星场景**：**每日论文（arXiv / 技术源）+ 经济/宏观新闻雷达**。天然验证 Focus/Watch 分类、多源指纹去重、Scout-then-Commit 早停、OCO 双向预算上限与 A/B 状态机。

@@ -1,0 +1,103 @@
+syntax = "proto3";
+
+package yezelhlev.ordo.giftia.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/auth.proto";
+
+enum WatchCategory {
+  WATCH_CATEGORY_UNSPECIFIED = 0;
+  WATCH_CATEGORY_ARXIV_TECH = 1;
+  WATCH_CATEGORY_MACRO_FINANCE = 2;
+  WATCH_CATEGORY_GITHUB_RELEASE = 3;
+  WATCH_CATEGORY_CUSTOM = 4;
+}
+
+message WatchRule {
+  string watch_id = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  string name = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 256
+  }];
+  WatchCategory category = 3 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  repeated string sources = 4 [(buf.validate.field).repeated = {
+    min_items: 1,
+    items: {
+      string: {
+        min_len: 1,
+        max_len: 1024
+      }
+    }
+  }];
+  repeated string keywords = 5 [(buf.validate.field).repeated.items.string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  string schedule_cron = 6 [(buf.validate.field).string = {
+    min_len: 5,
+    max_len: 64
+  }];
+  optional uint32 daily_scout_limit = 7 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 1000
+  }];
+  optional uint32 daily_alert_limit = 8 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 100
+  }];
+  bool enabled = 9;
+}
+
+message OcoBudgetSnapshot {
+  // ISO-8601 UTC date string (YYYY-MM-DD).
+  string window_date_utc = 1 [(buf.validate.field).string.pattern = "^\\d{4}-\\d{2}-\\d{2}$"];
+  double daily_cost_cap_usd = 2 [(buf.validate.field).double.gte = 0.0];
+  double daily_cost_spent_usd = 3 [(buf.validate.field).double.gte = 0.0];
+  uint32 daily_noise_cap_items = 4;
+  uint32 daily_noise_emitted_items = 5;
+  bool circuit_breaker_tripped = 6;
+}
+
+message FocusState {
+  repeated string active_focus_tags = 1 [(buf.validate.field).repeated.items.string.max_len = 64];
+  bool paused = 2;
+  repeated WatchRule watches = 3;
+  OcoBudgetSnapshot budget = 4 [(buf.validate.field).required = true];
+  google.protobuf.Timestamp updated_at = 5 [(buf.validate.field).required = true];
+}
+
+message GetFocusAndBudgetRequest {}
+
+message GetFocusAndBudgetResponse {
+  FocusState focus_state = 1 [(buf.validate.field).required = true];
+}
+
+message UpsertWatchRuleRequest {
+  WatchRule rule = 1 [(buf.validate.field).required = true];
+}
+
+message UpsertWatchRuleResponse {
+  WatchRule rule = 1 [(buf.validate.field).required = true];
+}
+
+// Focus/Watch rules and OCO bidirectional budget control exposed to giftia.
+service RadarService {
+  // Read active Watch rules, Focus tags, and OCO bidirectional budget snapshot.
+  rpc GetFocusAndBudget(GetFocusAndBudgetRequest) returns (GetFocusAndBudgetResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Create or update a radar Watch rule.
+  rpc UpsertWatchRule(UpsertWatchRuleRequest) returns (UpsertWatchRuleResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_ADMIN;
+    option idempotency_level = IDEMPOTENT;
+  }
+}

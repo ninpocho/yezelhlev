@@ -1,0 +1,272 @@
+syntax = "proto3";
+
+package yezelhlev.ordo.orgy.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/artifact.proto";
+import "yezelhlev/common/v1/auth.proto";
+import "yezelhlev/common/v1/primitives.proto";
+
+// Scout-then-Commit early stopping phase enforced by ordo.
+enum ExecutionStage {
+  EXECUTION_STAGE_UNSPECIFIED = 0;
+  EXECUTION_STAGE_SCOUT = 1;
+  EXECUTION_STAGE_COMMIT = 2;
+}
+
+// Per-mandate resource ceiling enforced by orgy and audited by ordo.
+message BudgetCap {
+  double max_cost_usd = 1 [(buf.validate.field).double.gte = 0.0];
+  optional uint64 max_tokens_total = 2;
+  uint32 max_wall_seconds = 3 [(buf.validate.field).uint32.gte = 1];
+}
+
+message RadarScoutSpec {
+  string watch_id = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  repeated string sources = 2 [(buf.validate.field).repeated = {
+    min_items: 1,
+    items: {
+      string: {
+        min_len: 1,
+        max_len: 1024
+      }
+    }
+  }];
+  repeated string keywords = 3 [(buf.validate.field).repeated.items.string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  optional google.protobuf.Timestamp since_timestamp = 4;
+  uint32 max_items = 5 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 500
+  }];
+}
+
+message RadarDeepDiveSpec {
+  string watch_id = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  yezelhlev.common.v1.ArtifactRef target_artifact = 2 [(buf.validate.field).required = true];
+  repeated string focus_questions = 3 [(buf.validate.field).repeated = {
+    min_items: 1,
+    items: {
+      string: {
+        min_len: 1,
+        max_len: 512
+      }
+    }
+  }];
+  bool propose_to_dantalian = 4;
+}
+
+message SpoolIngestSpec {
+  string spool_id = 1 [(buf.validate.field).string.uuid = true];
+  string source_watch_id = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  yezelhlev.common.v1.ArtifactRef staged_artifact = 3 [(buf.validate.field).required = true];
+}
+
+message CodeTaskSpec {
+  string repo_url = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 1024
+  }];
+  string base_ref = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 256
+  }];
+  string goal_summary = 3 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 4000
+  }];
+  bool allow_pr_creation = 4;
+}
+
+message GenericJobSpec {
+  string job_type = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  map<string, yezelhlev.common.v1.ScalarValue> parameters = 2;
+}
+
+// Strongly-typed unit of work scheduled by ordo and pulled by orgy.
+message Mandate {
+  string mandate_id = 1 [(buf.validate.field).string.uuid = true];
+  ExecutionStage stage = 2 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  repeated string required_capabilities = 3 [(buf.validate.field).repeated = {
+    min_items: 1,
+    unique: true,
+    items: {
+      string: {
+        max_len: 128,
+        pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+      }
+    }
+  }];
+  yezelhlev.common.v1.TrustLevel min_trust_level = 4 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  BudgetCap budget_cap = 5 [(buf.validate.field).required = true];
+  repeated yezelhlev.common.v1.ArtifactRef input_artifacts = 6;
+  google.protobuf.Timestamp created_at = 7 [(buf.validate.field).required = true];
+  optional google.protobuf.Timestamp deadline_at = 8;
+
+  // Algebraic tagged union of concrete mandate specifications.
+  oneof spec {
+    option (buf.validate.oneof).required = true;
+    RadarScoutSpec radar_scout = 10;
+    RadarDeepDiveSpec radar_deep_dive = 11;
+    SpoolIngestSpec spool_ingest = 12;
+    CodeTaskSpec code_task = 13;
+    GenericJobSpec generic_job = 14;
+  }
+}
+
+message LeasedMandate {
+  string lease_id = 1 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp lease_expires_at = 2 [(buf.validate.field).required = true];
+  Mandate mandate = 3 [(buf.validate.field).required = true];
+}
+
+message PullMandateLeaseRequest {
+  string node_id = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  string boot_id = 2 [(buf.validate.field).string.uuid = true];
+  repeated string capabilities = 3 [(buf.validate.field).repeated = {
+    min_items: 1,
+    unique: true,
+    items: {
+      string: {
+        max_len: 128,
+        pattern: "^[a-z][a-z0-9_]*(\\.[a-z][a-z0-9_]*)+$"
+      }
+    }
+  }];
+  uint32 max_items = 4 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 10
+  }];
+  uint32 requested_ttl_seconds = 5 [(buf.validate.field).uint32 = {
+    gte: 15,
+    lte: 3600
+  }];
+}
+
+message PullMandateLeaseResponse {
+  repeated LeasedMandate leases = 1;
+  uint32 poll_backoff_seconds = 2 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 300
+  }];
+}
+
+message RenewLeaseRequest {
+  string lease_id = 1 [(buf.validate.field).string.uuid = true];
+  string node_id = 2 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  string boot_id = 3 [(buf.validate.field).string.uuid = true];
+  uint32 extend_seconds = 4 [(buf.validate.field).uint32 = {
+    gte: 15,
+    lte: 3600
+  }];
+}
+
+message RenewLeaseResponse {
+  string lease_id = 1 [(buf.validate.field).string.uuid = true];
+  google.protobuf.Timestamp lease_expires_at = 2 [(buf.validate.field).required = true];
+  bool should_abort = 3;
+}
+
+enum MandateEventKind {
+  MANDATE_EVENT_KIND_UNSPECIFIED = 0;
+  MANDATE_EVENT_KIND_PROGRESS = 1;
+  MANDATE_EVENT_KIND_SCOUT_HIT = 2;
+  MANDATE_EVENT_KIND_APPROVAL_REQUESTED = 3;
+  MANDATE_EVENT_KIND_WARNING = 4;
+}
+
+message EmitMandateEventRequest {
+  string lease_id = 1 [(buf.validate.field).string.uuid = true];
+  string node_id = 2 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  string boot_id = 3 [(buf.validate.field).string.uuid = true];
+  // Idempotency key for event deduplication on retry.
+  string event_id = 4 [(buf.validate.field).string.uuid = true];
+  MandateEventKind kind = 5 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  string message = 6 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 2048
+  }];
+  repeated yezelhlev.common.v1.EvidenceAnchor evidence_anchors = 7;
+  optional yezelhlev.common.v1.BudgetUsage partial_usage = 8;
+  google.protobuf.Timestamp emitted_at = 9 [(buf.validate.field).required = true];
+}
+
+message EmitMandateEventResponse {
+  bool deduplicated = 1;
+}
+
+enum MandateOutcome {
+  MANDATE_OUTCOME_UNSPECIFIED = 0;
+  MANDATE_OUTCOME_SUCCEEDED = 1;
+  MANDATE_OUTCOME_FAILED = 2;
+  MANDATE_OUTCOME_ABORTED_BUDGET = 3;
+  MANDATE_OUTCOME_ABORTED_CANCELLED = 4;
+  MANDATE_OUTCOME_REJECTED_TRUST = 5;
+}
+
+message CompleteMandateLeaseRequest {
+  string lease_id = 1 [(buf.validate.field).string.uuid = true];
+  string node_id = 2 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  string boot_id = 3 [(buf.validate.field).string.uuid = true];
+  MandateOutcome outcome = 4 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional string summary = 5 [(buf.validate.field).string.max_len = 4000];
+  repeated yezelhlev.common.v1.ArtifactRef output_artifacts = 6;
+  repeated yezelhlev.common.v1.EvidenceAnchor evidence_anchors = 7;
+  yezelhlev.common.v1.BudgetUsage usage = 8 [(buf.validate.field).required = true];
+  optional yezelhlev.common.v1.ErrorDetail error = 9;
+  google.protobuf.Timestamp completed_at = 10 [(buf.validate.field).required = true];
+}
+
+message CompleteMandateLeaseResponse {
+  bool settled = 1;
+}
+
+// Outbound pull-leasing, TTL renewal, idempotent event reporting, and mandate settlement.
+service MandateLeaseService {
+  // Pull eligible mandates matching declared capabilities.
+  rpc PullMandateLease(PullMandateLeaseRequest) returns (PullMandateLeaseResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_RUNNER_LEASE;
+  }
+
+  // Extend active lease TTL and check abort flag.
+  rpc RenewLease(RenewLeaseRequest) returns (RenewLeaseResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_RUNNER_LEASE;
+  }
+
+  // Emit progress, scout hits, or approval requests (idempotent per event_id).
+  rpc EmitMandateEvent(EmitMandateEventRequest) returns (EmitMandateEventResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_RUNNER_LEASE;
+  }
+
+  // Submit final mandate execution outcome, artifacts, and budget usage (idempotent per lease_id).
+  rpc CompleteMandateLease(CompleteMandateLeaseRequest) returns (CompleteMandateLeaseResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_RUNNER_LEASE;
+  }
+}
