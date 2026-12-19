@@ -36,7 +36,7 @@ fs.writeFileSync(
   `# yezelhlev Prebuilt SDKs (${tag})
 
 > **Auto-generated artifact branch (\`sdk\`). Do not edit manually.**  
-> Source of truth: \`proto/\` on \`main\` at tag \`${tag}\`.
+> Source of truth: \`proto/\` on \`master\` at tag \`${tag}\`.
 
 ## Downstream Installation
 

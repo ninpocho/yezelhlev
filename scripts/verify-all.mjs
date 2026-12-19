@@ -40,7 +40,7 @@ if (pyFiles.length === 0) {
 }
 
 const pyModuleNames = pyFiles.map((f) =>
-  path.relative(pyDir, f).replace(/\\/g, '.').replace(/\.py$/, ''),
+  path.relative(pyDir, f).replace(/[/\\]/g, '.').replace(/\.py$/, ''),
 );
 
 const pythonBin = findPythonBin();

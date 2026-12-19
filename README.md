@@ -69,7 +69,7 @@ pnpm run check
 ## 4. 版本演进与下游免 `protoc`/`buf` 消费指南
 
 1. **双轨自动发布（[.github/workflows/release.yml](.github/workflows/release.yml)）**：
-   - `main` 分支只保留干净的 `.proto` 真源。当在 `main` 推送语义化版本标签（如 `v0.1.0`）时，CI 自动校验向后兼容性并生成预编译三端 SDK：
+   - `master` 分支只保留干净的 `.proto` 真源。当在 `master` 推送语义化版本标签（如 `v0.1.0`）时，CI 自动校验向后兼容性并生成预编译三端 SDK：
      - **轨道 1（`sdk` 孤儿制品分支 + `sdk/v0.1.0` Tag）**：私有/公开阶段通用，直接复用本机 Git/SSH 凭据，下游**无需安装 `buf` 或 `protoc`**；
      - **轨道 2（GitHub Release `v0.1.0`）**：附带预打包的 Python `.whl`、TS `.tgz` 与离线 HTML 接口预览包 `yezelhlev-docs-*.zip`。
 2. **下游依赖配置示例**：
