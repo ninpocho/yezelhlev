@@ -7,10 +7,10 @@
 
 ## 1. 已锁定的核心架构决策
 
-1. **物理隔离部署（方案 A）**
-   - 专门配置一台独立的轻量公网 VPS 运行 `ordo`（24/7 权威状态机与 SQLite 主账本）和 `orgy` 轻节点（低频公网情报抓取），不与个人原有网络节点混用，确保零干扰与干净的 IP/资源边界。
-   - `giftia` 位置灵活，可部署于独立 VPS（仅对私网或严格反代暴露）或 24h 本地主机。
-   - `dantalian` 主节点与 `orgy` 全量节点、`amadeus` 均部署于 24h 本地主机。
+1. **物理隔离部署（分布式控制面 + 执行面分离）**
+   - **控制面节点**（轻量公网 VPS，如 Bandwagon 2G CN2 GIA）：运行 `ordo`（24/7 权威状态机与 SQLite 主账本）与 `giftia`（仅对私网或受保护反代暴露），**严禁执行任何外部爬虫或重型容器任务**，零 IP 污染风险。
+   - **执行面节点**（`orgy` 多节点分布）：独立可弃公网执行 VPS（如 Oracle Always Free，用于公网抓取/容器执行）与 24h 本地主机（`orgy` 全量节点、重型容器与依赖本地环境的 Harness、`dantalian` 主节点、`amadeus`）。
+   - 所有 `orgy` 执行节点按宣告的 `capabilities`（如 `sandbox.docker`、`harness.agy`、`harness.dsh`、`harness.codex`、`harness.opencode`）承接匹配任务。
 2. **私网通信与出站拉单**
    - 独立 VPS 与本地主机通过加密私网（Tailscale / WireGuard）互联，所有内部 RPC 端口不暴露至公网。
    - `ordo <-> orgy` 坚持**`orgy` 主动出站拉单（Lease Pull）+ 心跳续租**模式：本地主机离线、休眠或切网时，`ordo` 无需维护推送连接状态。
@@ -34,10 +34,10 @@
 Phase 0 (yezelhlev v0.1 契约与生成基座)
   │
   ▼
-Phase 1 (独立 VPS 最小闭环：多源情报雷达 MVP — arXiv/技术 + 经济新闻)
+Phase 1 (分布式控制面 + 容器/沙箱多角色代码任务协作闭环：ordo + orgy [dsh/agy] + giftia MVP)
   │
   ▼
-Phase 2 (私网打通 + 本地 orgy Full + dantalian 可溯源记忆库 + 离线暂存回流)
+Phase 2 (多源情报雷达 + 采集算子 + dantalian 可溯源记忆库 + 离线暂存回流)
   │
   ▼
 Phase 3 (orgy Tool Facade 治理 + seniorious 重算子拆分 + talisman Rust 纯原语)
@@ -49,25 +49,24 @@ Phase 4 (amadeus 私聊融合 + giftia 窄通道 + 远程 Compute Driver 弹性�
 ### Phase 0：契约真源与工程基座（`yezelhlev`）
 - **目标**：建立跨系统强类型 RPC 契约、权限门禁与多语言 SDK 分发流水线，用垂直切片驱动协议演进，避免闭门造车。
 - **交付物**：
-  - 完善 `proto/yezelhlev/`（优先冻结 `common/v1`、`ordo/orgy/v1`、`ordo/giftia/v1`，预留 `dantalian/v1` 与 `giftia/amadeus/v1` 草案，以 Git Tag `v0.1.0` 发布基线）。
+  - 完善 `proto/yezelhlev/`（优先冻结 `common/v1`、`ordo/orgy/v1`、`ordo/giftia/v1`，预留 `dantalian/v1` 与 `giftia/amadeus/v1` 草案，待 Phase 1 垂直切片磨合稳定后以 Git Tag `v0.1.0` 发布基线）。
   - 搭建自动化门禁与代码生成流水线（`buf lint`、`buf breaking` 向后兼容检查、`MethodOptions` `required_scope` 100% 覆盖校验、Rust / TS / Python ConnectRPC SDK 编译验证与 OpenAPI HTML 预览），并在打 Tag 时自动双轨发布至 `sdk/v*` 制品分支与 GitHub Release。
 - **验收标准**：任一 `.proto` 修改后，`pnpm run check` 自动完成规范与权限门禁校验，并生成三端零错误编译的 ConnectRPC Client/Server SDK 与 HTML 预览。
 
-### Phase 1：VPS 最小闭环 — 多源情报雷达（`ordo` + `orgy` Lite + `giftia` MVP）
-- **北极星场景**：**每日论文（arXiv / 技术源）+ 经济/宏观新闻雷达**。天然验证 Focus/Watch 分类、多源指纹去重、Scout-then-Commit 早停、OCO 双向预算上限与 A/B 状态机。
+### Phase 1：分布式多角色 Agent 代码任务闭环（`ordo` + `orgy` + `giftia` MVP）
+- **北极星场景**：**容器/沙箱隔离的多角色 Agent 代码任务协作（`CodeTaskSpec` + `CodePublishSpec`）**——支持同一 Harness 多模型分角色（如 `agy` 的 `helium` 做 coder、`neon` 做 reviewer）及跨 Harness 协作（首发 `dsh` API Key + `agy` OAuth），形成「下单 → 沙箱角色接力协作 → Spool 暂存 Diff/报告 → 人工审批 → 任意具备写能力的宿主机 `orgy` 校验指纹后干净推分支/开 PR」闭环。
 - **交付物**：
-  - `ordo` (Rust)：SQLite 主账本、`WatchRule`、指纹去重缓存、A/B 状态机、OCO 预算熔断、Runner 租约调度与 `pending_ingest` 暂存追踪。
-  - `orgy` Lite (Rust)：最小 `Executor Driver`（RSS/arXiv/新闻抓源 + 轻量摘要过滤）与临时 `Workspace Driver`。
-  - `giftia` MVP (TS)：Triage Inbox 看板、每日 Email 简报发送与回邮路由、人工审批动作（深读 / 归档 / 忽略 / 权重调整）。
-- **验收标准**：独立 VPS 7×24 连续稳定运行一周；每日按 Watch 配额抓取并去重推送简报；在 `giftia` 或回邮审批后 `ordo` 账本状态正确流转且预算不越界。
+  - `ordo` (Rust)：部署于控制面节点（如搬瓦工 2G CN2 GIA，零爬虫），SQLite 主账本与受限 Spool 存储、`MandateControlService`（含 `ListRunners`、`WatchMandateEvents` 流式推送、`DownloadMandateArtifact`）/ `RunnerService` / `MandateLeaseService` / `SpoolService` / `InboxService`、A/B 状态机、多维度 OCO 预算熔断（任务数 / 墙钟时长 / 订阅额度 / USD）与 Runner 租约回收。
+  - `orgy` (Rust)：部署于独立执行节点（本机 / Oracle 免费机），抽象 `SandboxDriver`（Docker 容器 + 本地 Git Worktree）与 `HarnessAdapter`（首发 `dsh` 与 `agy`，后续扩展 `codex` / `opencode`），强制执行 `.git` 污点隔离（防宿主机 RCE）、Docker 私网/元数据出站阻断、纯文件树 Diff 提取与 `CodePublishSpec` 指纹强校验推 PR。
+  - `giftia` MVP (TS / Node 22)：Hono（桥接 `WatchMandateEvents` 推前端 SSE）+ React + Vite + Tailwind 单进程，提供任务下发、在线 Runner 状态、实时协作观测台、完整高亮 Diff 审批看板、OCO 预算视图以及 Email 简报与回邮审批路由（Resend + Cloudflare Email Routing Worker）。
+- **验收标准**：控制面与执行面通过私网 7×24 稳定联调运行一周；成功跑通同 Harness 双模型与跨 Harness 代码任务协作；即使原执行节点离线仍可在 `giftia` 审阅完整 Diff 并由在线写节点安全开 PR；容器 `.git` 篡改与私网探测红队测试 100% 拦截。
 
-### Phase 2：本地算力接入与记忆闭环（`orgy` Full + `dantalian`）
-- **目标**：通过私网将 24h 本地主机接入 `ordo`，形成“本地执行 + 可溯源长期记忆 + 断网暂存恢复”闭环。
+### Phase 2：多源情报雷达与可溯源记忆闭环（情报采集算子 + `orgy` Full + `dantalian`）
+- **北极星场景**：**每日论文（arXiv / 技术源）+ 经济/宏观新闻雷达**接入长期记忆库，验证 Focus/Watch 分类、多源指纹去重、Scout-then-Commit 早停与断网暂存回流。
 - **交付物**：
-  - 打通独立 VPS 与本地主机的 Tailscale / WireGuard 私网。
-  - `orgy` Full (Rust)：以全量 Profile 出站拉单，接入本地 `Compute Driver`（`llama-server`）、多执行器（DSH / Codex / agy）及 Git Worktree 隔离工作区。
+  - 在 `orgy` 与独立公网执行节点上补齐情报抓取算子、`WatchRule` 定时调度、滑动时间窗指纹去重缓存与 `SpoolService` 离线暂存；接入本地 `Compute Driver`（`llama-server`）及更多 Harness（`codex` / `opencode`）。
   - `dantalian` (Python)：SQLite FTS5 + 向量混合检索、`ProposeCandidate`、`HybridQuery`（向 `giftia` 开放 `knowledge:read` 只读接口）、`VerifyGrounding` 硬溯源与 `pending_ingest` 暂存拉取入库。
-- **验收标准**：本地主机离线 24 小时后上线，能自动消费 VPS 暂存情报完成精细入库并释放 VPS 磁盘；`giftia` 可秒级检索 `dantalian` 并展示原文锚点。
+- **验收标准**：本地主机离线 24 小时后上线，能自动消费控制面暂存情报完成精细入库并释放磁盘；每日按 Watch 配额抓取并去重推送简报；`giftia` 可秒级检索 `dantalian` 并展示原文锚点。
 
 ### Phase 3：算子解耦与纯原语下沉（`Tool Facade` + `seniorious` + `talisman`）
 - **目标**：治理工具膨胀与副作用风险，将纯计算下沉为高可靠性 Rust 原语库。

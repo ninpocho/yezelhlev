@@ -74,6 +74,17 @@ message SpoolIngestSpec {
   yezelhlev.common.v1.ArtifactRef staged_artifact = 3 [(buf.validate.field).required = true];
 }
 
+// Abstract role-to-agent profile binding for multi-role task collaboration.
+// Concrete CLI flags, container images, and credential wiring stay strictly internal to orgy.
+message RoleAssignment {
+  string role = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9_-]{1,63}$"];
+  // Abstract harness/model profile identifier (e.g. "agy:helium", "agy:neon", "dsh:default").
+  string agent_profile = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+}
+
 message CodeTaskSpec {
   string repo_url = 1 [(buf.validate.field).string = {
     min_len: 1,
@@ -88,6 +99,45 @@ message CodeTaskSpec {
     max_len: 4000
   }];
   bool allow_pr_creation = 4;
+  // Multi-role collaboration assignments (e.g. coder=agy:helium, reviewer=agy:neon).
+  repeated RoleAssignment role_assignments = 5;
+  // Hard upper bound on review/revision rounds before escalating to human triage.
+  optional uint32 max_rounds = 6 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 10
+  }];
+  // Optional verification commands to run inside the isolated sandbox.
+  repeated string verification_commands = 7 [(buf.validate.field).repeated.items.string = {
+    min_len: 1,
+    max_len: 512
+  }];
+}
+
+// Stateless, fingerprint-verified patch publication executed by any online orgy node
+// with git.publish capability after human approval in giftia.
+message CodePublishSpec {
+  string repo_url = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 1024
+  }];
+  string base_ref = 2 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 256
+  }];
+  string target_branch = 3 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 256
+  }];
+  string patch_spool_id = 4 [(buf.validate.field).string.uuid = true];
+  // Must match the exact cryptographic digest of the approved patch to prevent TOCTOU tampering.
+  yezelhlev.common.v1.ContentFingerprint expected_patch_fingerprint = 5 [(buf.validate.field).required = true];
+  string pr_title = 6 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 256
+  }];
+  optional string pr_body = 7 [(buf.validate.field).string.max_len = 8000];
+  bool draft = 8;
+  bool allow_pr_creation = 9;
 }
 
 message GenericJobSpec {
@@ -132,6 +182,7 @@ message Mandate {
     SpoolIngestSpec spool_ingest = 12;
     CodeTaskSpec code_task = 13;
     GenericJobSpec generic_job = 14;
+    CodePublishSpec code_publish = 15;
   }
 }
 

@@ -5,6 +5,7 @@ package yezelhlev.ordo.giftia.v1;
 import "buf/validate/validate.proto";
 import "google/protobuf/timestamp.proto";
 import "yezelhlev/common/v1/auth.proto";
+import "yezelhlev/common/v1/primitives.proto";
 
 enum WatchCategory {
   WATCH_CATEGORY_UNSPECIFIED = 0;
@@ -63,6 +64,11 @@ message OcoBudgetSnapshot {
   uint32 daily_noise_cap_items = 4;
   uint32 daily_noise_emitted_items = 5;
   bool circuit_breaker_tripped = 6;
+  optional uint32 daily_task_cap = 7;
+  uint32 daily_tasks_started = 8;
+  optional uint64 daily_wall_cap_seconds = 9;
+  uint64 daily_wall_spent_seconds = 10;
+  repeated yezelhlev.common.v1.QuotaUsage quota_snapshots = 11;
 }
 
 message FocusState {

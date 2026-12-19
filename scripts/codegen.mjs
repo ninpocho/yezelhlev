@@ -8,6 +8,7 @@ import {
   listFilesRecursive,
   localBin,
   run,
+  runCapture,
 } from './lib.mjs';
 
 const pkgJson = JSON.parse(fs.readFileSync(path.join(ROOT_DIR, 'package.json'), 'utf8'));
@@ -175,10 +176,107 @@ yezelhlev = ["py.typed", "**/*.pyi"]
 // ---------------------------------------------------------------------------
 // 3. Package Rust SDK (generated/rust/)
 // ---------------------------------------------------------------------------
+function extractProcedureScopes() {
+  const rawJson = runCapture(localBin('buf'), [
+    'build',
+    '--exclude-imports',
+    '-o',
+    '-#format=json',
+  ]);
+  const descriptorSet = JSON.parse(rawJson);
+  const EXTENSION_KEYS = [
+    '[yezelhlev.common.v1.required_scope]',
+    'yezelhlev.common.v1.required_scope',
+  ];
+  const entries = [];
+  for (const file of descriptorSet.file ?? []) {
+    const pkg = file.package ?? '';
+    for (const svc of file.service ?? []) {
+      const fullService = pkg ? `${pkg}.${svc.name}` : svc.name;
+      for (const method of svc.method ?? []) {
+        const opts = method.options ?? {};
+        let scope;
+        for (const k of EXTENSION_KEYS) {
+          if (Object.prototype.hasOwnProperty.call(opts, k)) {
+            scope = opts[k];
+            break;
+          }
+        }
+        if (!scope || scope === 'AUTH_SCOPE_UNSPECIFIED' || scope === 0) {
+          throw new Error(
+            `Cannot generate Rust scope table: missing required_scope on ${fullService}/${method.name}`,
+          );
+        }
+        entries.push({
+          procedure: `/${fullService}/${method.name}`,
+          scope: String(scope),
+        });
+      }
+    }
+  }
+  entries.sort((a, b) => a.procedure.localeCompare(b.procedure));
+  return entries;
+}
+
 function packageRust() {
   const rustDir = path.join(GENERATED_DIR, 'rust');
   const srcDir = path.join(rustDir, 'src');
   ensureDir(srcDir);
+
+  const scopeEntries = extractProcedureScopes();
+  const constRows = scopeEntries
+    .map(
+      ({ procedure, scope }) =>
+        `    (${JSON.stringify(procedure)}, crate::common::v1::AuthScope::${scope}),`,
+    )
+    .join('\n');
+  const matchArms = scopeEntries
+    .map(
+      ({ procedure, scope }) =>
+        `        ${JSON.stringify(procedure)} => Some(crate::common::v1::AuthScope::${scope}),`,
+    )
+    .join('\n');
+
+  const scopesRs = `//! Auto-generated fail-closed procedure-to-AuthScope lookup table for ConnectRPC servers.
+//! Source of truth: \`option (yezelhlev.common.v1.required_scope)\` across \`proto/\`.
+
+use crate::common::v1::AuthScope;
+
+/// Complete list of \`/package.Service/Method\` procedures and their required least-privilege scope.
+pub const REQUIRED_SCOPES: &[(&str, AuthScope)] = &[
+${constRows}
+];
+
+/// Resolve the mandatory \`AuthScope\` for a ConnectRPC HTTP path (with or without leading \`/\`).
+/// Returns \`None\` for unknown procedures so middleware can reject fail-closed.
+pub fn required_scope_for_procedure(path: &str) -> Option<AuthScope> {
+    let trimmed = path.strip_prefix('/').unwrap_or(path);
+    let normalized = format!("/{trimmed}");
+    match normalized.as_str() {
+${matchArms}
+        _ => None,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn resolves_all_declared_procedures_and_rejects_unknown() {
+        assert!(!REQUIRED_SCOPES.is_empty());
+        for &(proc_path, expected) in REQUIRED_SCOPES {
+            assert_eq!(required_scope_for_procedure(proc_path), Some(expected));
+            assert_eq!(
+                required_scope_for_procedure(proc_path.trim_start_matches('/')),
+                Some(expected)
+            );
+        }
+        assert_eq!(required_scope_for_procedure("/yezelhlev.unknown.v1.Svc/NoSuch"), None);
+    }
+}
+`;
+  fs.writeFileSync(path.join(srcDir, 'scopes.rs'), scopesRs);
 
   const libRs = `#![allow(non_camel_case_types, dead_code, unused_imports, unused_qualifications, clippy::all)]
 //! Auto-generated ConnectRPC and Buffa contracts for \`yezelhlev\`.
@@ -189,8 +287,13 @@ mod __buffa_gen;
 #[path = "gen/connect/mod.rs"]
 mod __connect_gen;
 
+pub mod scopes;
+
 /// Protobuf messages, enums, algebraic oneofs, and zero-copy views (\`yezelhlev::<domain>::v1::*\`).
 pub use __buffa_gen::yezelhlev::*;
+
+/// Fail-closed \`/package.Service/Method\` -> \`AuthScope\` lookup generated from \`MethodOptions\`.
+pub use scopes::{REQUIRED_SCOPES, required_scope_for_procedure};
 
 /// ConnectRPC Tower service traits, routers, and typed clients (\`yezelhlev::connect::<domain>::v1::*\`).
 pub mod connect {

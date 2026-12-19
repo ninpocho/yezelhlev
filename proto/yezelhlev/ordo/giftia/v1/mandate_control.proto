@@ -1,0 +1,241 @@
+syntax = "proto3";
+
+package yezelhlev.ordo.giftia.v1;
+
+import "buf/validate/validate.proto";
+import "google/protobuf/timestamp.proto";
+import "yezelhlev/common/v1/artifact.proto";
+import "yezelhlev/common/v1/auth.proto";
+import "yezelhlev/common/v1/primitives.proto";
+import "yezelhlev/ordo/orgy/v1/mandate.proto";
+import "yezelhlev/ordo/orgy/v1/runner.proto";
+
+enum MandateStatus {
+  MANDATE_STATUS_UNSPECIFIED = 0;
+  MANDATE_STATUS_PENDING = 1;
+  MANDATE_STATUS_LEASED = 2;
+  MANDATE_STATUS_AWAITING_APPROVAL = 3;
+  MANDATE_STATUS_SUCCEEDED = 4;
+  MANDATE_STATUS_FAILED = 5;
+  MANDATE_STATUS_CANCELLED = 6;
+}
+
+// Authoritative mandate state snapshot owned by ordo and observed by giftia.
+message MandateRecord {
+  yezelhlev.ordo.orgy.v1.Mandate mandate = 1 [(buf.validate.field).required = true];
+  MandateStatus status = 2 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional string active_lease_id = 3 [(buf.validate.field).string.uuid = true];
+  optional string active_node_id = 4 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  optional yezelhlev.ordo.orgy.v1.MandateOutcome outcome = 5 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional string summary = 6 [(buf.validate.field).string.max_len = 4000];
+  repeated yezelhlev.common.v1.ArtifactRef output_artifacts = 7;
+  repeated yezelhlev.common.v1.EvidenceAnchor evidence_anchors = 8;
+  optional yezelhlev.common.v1.BudgetUsage usage = 9;
+  optional yezelhlev.common.v1.ErrorDetail error = 10;
+  google.protobuf.Timestamp updated_at = 11 [(buf.validate.field).required = true];
+  optional google.protobuf.Timestamp completed_at = 12;
+}
+
+// Ordered progress event emitted during mandate execution.
+message MandateEventRecord {
+  uint64 seq = 1 [(buf.validate.field).uint64.gte = 1];
+  string event_id = 2 [(buf.validate.field).string.uuid = true];
+  string mandate_id = 3 [(buf.validate.field).string.uuid = true];
+  string lease_id = 4 [(buf.validate.field).string.uuid = true];
+  yezelhlev.ordo.orgy.v1.MandateEventKind kind = 5 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  string message = 6 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 2048
+  }];
+  repeated yezelhlev.common.v1.EvidenceAnchor evidence_anchors = 7;
+  optional yezelhlev.common.v1.BudgetUsage partial_usage = 8;
+  google.protobuf.Timestamp emitted_at = 9 [(buf.validate.field).required = true];
+}
+
+// Live or recently active orgy execution node reported to giftia.
+message RunnerSummary {
+  string node_id = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
+  string boot_id = 2 [(buf.validate.field).string.uuid = true];
+  yezelhlev.ordo.orgy.v1.RunnerProfile profile = 3 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  repeated string capabilities = 4;
+  uint32 max_concurrency = 5 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 64
+  }];
+  uint32 available_slots = 6 [(buf.validate.field).uint32.lte = 64];
+  string version = 7 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 64
+  }];
+  bool online = 8;
+  google.protobuf.Timestamp last_heartbeat_at = 9 [(buf.validate.field).required = true];
+}
+
+message CreateMandateRequest {
+  // Client-generated idempotency key to prevent duplicate mandate submission on retry.
+  string idempotency_key = 1 [(buf.validate.field).string = {
+    min_len: 1,
+    max_len: 128
+  }];
+  yezelhlev.ordo.orgy.v1.Mandate mandate = 2 [(buf.validate.field).required = true];
+}
+
+message CreateMandateResponse {
+  MandateRecord record = 1 [(buf.validate.field).required = true];
+  bool deduplicated = 2;
+}
+
+message ListMandatesRequest {
+  optional MandateStatus status = 1 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional uint32 limit = 2 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 100
+  }];
+  optional string cursor = 3 [(buf.validate.field).string.max_len = 256];
+}
+
+message ListMandatesResponse {
+  repeated MandateRecord records = 1;
+  optional string next_cursor = 2 [(buf.validate.field).string.max_len = 256];
+}
+
+message GetMandateRequest {
+  string mandate_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+message GetMandateResponse {
+  MandateRecord record = 1 [(buf.validate.field).required = true];
+}
+
+message CancelMandateRequest {
+  string mandate_id = 1 [(buf.validate.field).string.uuid = true];
+  optional string reason = 2 [(buf.validate.field).string.max_len = 1024];
+}
+
+message CancelMandateResponse {
+  MandateRecord record = 1 [(buf.validate.field).required = true];
+}
+
+message ListMandateEventsRequest {
+  string mandate_id = 1 [(buf.validate.field).string.uuid = true];
+  // Return events strictly greater than after_seq (0 returns from the beginning).
+  uint64 after_seq = 2;
+  optional uint32 limit = 3 [(buf.validate.field).uint32 = {
+    gte: 1,
+    lte: 500
+  }];
+}
+
+message ListMandateEventsResponse {
+  repeated MandateEventRecord events = 1;
+  uint64 last_seq = 2;
+}
+
+message WatchMandateEventsRequest {
+  string mandate_id = 1 [(buf.validate.field).string.uuid = true];
+  // Replay events with seq > after_seq and then stream live updates until completion.
+  uint64 after_seq = 2;
+}
+
+message WatchMandateEventsResponse {
+  MandateEventRecord event = 1 [(buf.validate.field).required = true];
+}
+
+message ListRunnersRequest {
+  bool online_only = 1;
+}
+
+message ListRunnersResponse {
+  repeated RunnerSummary runners = 1;
+}
+
+message DownloadMandateArtifactRequest {
+  string spool_id = 1 [(buf.validate.field).string.uuid = true];
+}
+
+// Initial metadata frame sent before artifact byte chunks.
+message MandateArtifactHeader {
+  string spool_id = 1 [(buf.validate.field).string.uuid = true];
+  string mandate_id = 2 [(buf.validate.field).string.uuid = true];
+  uint64 total_bytes = 3;
+  yezelhlev.common.v1.ContentFingerprint fingerprint = 4 [(buf.validate.field).required = true];
+  optional string mime_type = 5 [(buf.validate.field).string.max_len = 128];
+}
+
+message DownloadMandateArtifactResponse {
+  oneof payload {
+    option (buf.validate.oneof).required = true;
+    // Sent first before any byte chunks so giftia knows expected length, mime_type, and digest.
+    MandateArtifactHeader header = 1;
+    // Raw artifact bytes chunk (max 1 MiB per frame).
+    bytes chunk = 2 [(buf.validate.field).bytes = {
+      min_len: 1,
+      max_len: 1048576
+    }];
+  }
+}
+
+// Mandate submission, live event streaming, runner visibility, and scoped artifact reading for giftia.
+service MandateControlService {
+  // Submit a new mandate (e.g. CodeTaskSpec) into the ordo ledger (idempotent per idempotency_key).
+  rpc CreateMandate(CreateMandateRequest) returns (CreateMandateResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_APPROVE;
+  }
+
+  // List recent or filtered mandates.
+  rpc ListMandates(ListMandatesRequest) returns (ListMandatesResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Fetch authoritative details for a single mandate.
+  rpc GetMandate(GetMandateRequest) returns (GetMandateResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Request cancellation of a pending or actively leased mandate.
+  rpc CancelMandate(CancelMandateRequest) returns (CancelMandateResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_APPROVE;
+  }
+
+  // Fetch historical mandate progress events with incremental cursor pagination.
+  rpc ListMandateEvents(ListMandateEventsRequest) returns (ListMandateEventsResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Stream live mandate progress events to bridge directly into giftia SSE.
+  rpc WatchMandateEvents(WatchMandateEventsRequest) returns (stream WatchMandateEventsResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // List registered orgy execution nodes and their declared capabilities.
+  rpc ListRunners(ListRunnersRequest) returns (ListRunnersResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+
+  // Stream a mandate approval artifact (e.g. unified git patch or review report) from ordo spool.
+  // Server must enforce that spool_id belongs to SPOOL_PURPOSE_MANDATE_ARTIFACT.
+  rpc DownloadMandateArtifact(DownloadMandateArtifactRequest) returns (stream DownloadMandateArtifactResponse) {
+    option (yezelhlev.common.v1.required_scope) = AUTH_SCOPE_GIFTIA_READ;
+    option idempotency_level = NO_SIDE_EFFECTS;
+  }
+}

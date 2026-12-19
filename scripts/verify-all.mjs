@@ -17,9 +17,11 @@ const requiredTsExports = [
   'SpoolService',
   'InboxService',
   'RadarService',
+  'MandateControlService',
   'KnowledgeService',
   'DmChannelService',
   'MandateSchema',
+  'CodePublishSpecSchema',
   'required_scope',
 ];
 for (const sym of requiredTsExports) {
@@ -54,8 +56,8 @@ print(f"  OK Imported all {len(mods)} Python modules cleanly!")
 `;
 run(pythonBin, ['-c', pyVerifyScript]);
 
-// 3. Verify Rust Crate compilation (cargo check)
-console.log('==> 3/3 Compiling generated Rust ConnectRPC + Buffa crate (cargo check)...');
+// 3. Verify Rust Crate compilation & generated scope-table tests (cargo test)
+console.log('==> 3/3 Compiling & testing generated Rust ConnectRPC + Buffa crate (cargo test)...');
 const rustDir = path.join(GENERATED_DIR, 'rust');
-run('cargo', ['check'], { cwd: rustDir });
+run('cargo', ['test'], { cwd: rustDir });
 console.log('All three target SDKs (TypeScript, Python, Rust) verified cleanly!');

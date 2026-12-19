@@ -51,7 +51,10 @@ message HybridQueryRequest {
     lte: 50
   }];
   optional bool expand_parent_doc = 3;
-  optional yezelhlev.common.v1.TrustLevel min_trust_level = 4 [(buf.validate.field).enum.defined_only = true];
+  optional yezelhlev.common.v1.TrustLevel min_trust_level = 4 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
   repeated string tags = 5 [(buf.validate.field).repeated.items.string.max_len = 64];
 }
 

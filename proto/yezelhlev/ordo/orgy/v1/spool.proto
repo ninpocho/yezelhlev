@@ -8,6 +8,15 @@ import "yezelhlev/common/v1/artifact.proto";
 import "yezelhlev/common/v1/auth.proto";
 import "yezelhlev/common/v1/primitives.proto";
 
+// Lifecycle purpose governing retention and read-access isolation of a spooled blob.
+enum SpoolPurpose {
+  SPOOL_PURPOSE_UNSPECIFIED = 0;
+  // Raw public intelligence payload staged while local dantalian is offline (Phase 2).
+  SPOOL_PURPOSE_OFFLINE_INGEST = 1;
+  // Task output artifact (e.g. git patch or review report) staged for giftia approval and CodePublish.
+  SPOOL_PURPOSE_MANDATE_ARTIFACT = 2;
+}
+
 // Initial metadata frame sent as the first message of UploadSpoolBlob.
 message SpoolUploadHeader {
   string node_id = 1 [(buf.validate.field).string.pattern = "^[a-z][a-z0-9-]{2,63}$"];
@@ -17,12 +26,18 @@ message SpoolUploadHeader {
     max_len: 128
   }];
   yezelhlev.common.v1.ArtifactRef artifact = 4 [(buf.validate.field).required = true];
-  string source_watch_id = 5 [(buf.validate.field).string = {
+  optional string source_watch_id = 5 [(buf.validate.field).string = {
     min_len: 1,
     max_len: 128
   }];
   yezelhlev.common.v1.ContentFingerprint dedup_fingerprint = 6 [(buf.validate.field).required = true];
   google.protobuf.Timestamp captured_at = 7 [(buf.validate.field).required = true];
+  SpoolPurpose purpose = 8 [(buf.validate.field).enum = {
+    defined_only: true,
+    not_in: [0]
+  }];
+  optional string source_mandate_id = 9 [(buf.validate.field).string.uuid = true];
+  optional google.protobuf.Timestamp expires_at = 10;
 }
 
 message UploadSpoolBlobRequest {

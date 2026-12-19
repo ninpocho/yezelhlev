@@ -17,6 +17,7 @@ enum ArtifactKind {
   ARTIFACT_KIND_EMAIL_THREAD = 6;
   ARTIFACT_KIND_REPORT_MARKDOWN = 7;
   ARTIFACT_KIND_LOCAL_FILE_HANDLE = 8;
+  ARTIFACT_KIND_GIT_PATCH = 9;
 }
 
 // Typed pointer to an external or cross-system artifact without embedding heavy payloads

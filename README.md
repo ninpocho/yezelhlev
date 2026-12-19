@@ -9,8 +9,8 @@
 
 `yezelhlev` 定义了 `ninpocho` 个人数字参谋生态中各物理独立进程之间的唯一通信语言：
 
-- **`ordo <-> orgy` (`yezelhlev.ordo.orgy.v1`)**：宏观调度中枢（独立 VPS）与统一微内核执行底座（VPS 轻节点 / 本地 24h 全量节点）之间的能力宣告、心跳（`RunnerService`）、出站拉单、TTL 续租、中断/审批信号、结果结算（`MandateLeaseService`）以及离线暂存对称流式传输（`SpoolService`: `UploadSpoolBlob` / `DownloadSpoolBlob` / `AcknowledgeSpoolIngest`）。
-- **`ordo <-> giftia` (`yezelhlev.ordo.giftia.v1`)**：调度中枢与统一交互平台之间的 Triage Inbox、每日简报（Email Digest）、回邮路由映射、审批动作（`InboxService`）以及 Watch 规则与 OCO 双向预算视图（`RadarService`）。
+- **`ordo <-> orgy` (`yezelhlev.ordo.orgy.v1`)**：宏观调度中枢（控制面节点）与统一微内核执行底座（独立执行 VPS / 本地主机）之间的能力宣告、心跳（`RunnerService`）、出站拉单（含 `CodeTaskSpec` 多角色协作与 `CodePublishSpec` 指纹校验推 PR）、TTL 续租、中断/审批信号、结果结算（`MandateLeaseService`）以及产物/离线暂存对称流式传输（`SpoolService`: `UploadSpoolBlob` / `DownloadSpoolBlob` / `AcknowledgeSpoolIngest`）。
+- **`ordo <-> giftia` (`yezelhlev.ordo.giftia.v1`)**：调度中枢与统一交互平台之间的任务下发/实时事件流/在线节点查询/审批产物下载（`MandateControlService`）、Triage Inbox、每日简报（Email Digest）、回邮路由映射、审批动作（`InboxService`）以及 Watch 规则与 OCO 多维度预算视图（`RadarService`）。
 - **`dantalian` (`yezelhlev.dantalian.v1`)**：知识与混合 RAG 引擎的摄取（`ProposeCandidate`）、混合检索（`HybridQuery`，允许 `giftia` 持 `AUTH_SCOPE_KNOWLEDGE_READ` 只读凭证直连）、硬溯源核验（`VerifyGrounding`）与冲突覆盖（`SupersedeKnowledge`）契约（`KnowledgeService`）。
 - **`giftia <-> amadeus` (`yezelhlev.giftia.amadeus.v1`)**：`giftia` 向 `amadeus` 主人私聊开放的极窄 Channel 接入契约（`DmChannelService`，群聊 100% 自治隔离）。
 
@@ -32,7 +32,7 @@ yezelhlev/
 │   └── yezelhlev/
 │       ├── common/v1/             # 共享原语、ArtifactRef、EvidenceAnchor、AuthScope 与 MethodOptions
 │       ├── ordo/orgy/v1/          # RunnerService、MandateLeaseService（含真 oneof Mandate）、SpoolService
-│       ├── ordo/giftia/v1/        # InboxService、RadarService
+│       ├── ordo/giftia/v1/        # MandateControlService、InboxService、RadarService
 │       ├── dantalian/v1/          # KnowledgeService（Phase 2 草案）
 │       └── giftia/amadeus/v1/     # DmChannelService（Phase 4 草案）
 └── scripts/                       # 权限门禁校验、三端 SDK 封装验证与制品树打包脚本

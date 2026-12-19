@@ -179,16 +179,16 @@ importers:
         specifier: ^1.50.0
         version: 1.76.0
       '@bufbuild/protobuf':
-        specifier: ^2.2.0
+        specifier: ^2.17.0
         version: 2.17.0
       '@bufbuild/protoc-gen-es':
-        specifier: ^2.2.0
+        specifier: ^2.17.0
         version: 2.17.0(@bufbuild/protobuf@2.17.0)(supports-color@7.2.0)
       '@bufbuild/protovalidate':
         specifier: ^0.8.0
         version: 0.8.0(@bufbuild/protobuf@2.17.0)
       '@connectrpc/connect':
-        specifier: ^2.0.0
+        specifier: ^2.4.0
         version: 2.4.1(@bufbuild/protobuf@2.17.0)
       '@redocly/cli':
         specifier: ^1.28.0
